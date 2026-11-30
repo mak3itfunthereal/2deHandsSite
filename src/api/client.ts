@@ -1,4 +1,5 @@
 import type { Account, AuthSession, Conversation, Product, UserProfile } from "../types";
+import type { UploadImagesResponse } from "./images";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -165,6 +166,27 @@ export function createApiClient(
 
     deleteProduct: (id: number | string) =>
       request<{ success: boolean }>(`products/${id}`, { method: "DELETE" }),
+
+    addBid: (productId: number | string, amount: number, bidderName?: string) =>
+      request<{ id: string; bidderName: string; amount: number; time: string; status?: string }>(
+        `products/${productId}/bids`,
+        {
+          method: "POST",
+          body: JSON.stringify({ amount, bidderName }),
+        },
+      ),
+
+    // Media / Photo Upload API
+    uploadImages: (files: File[]) => {
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append("files", file);
+      }
+      return request<UploadImagesResponse>("images/upload", {
+        method: "POST",
+        body: formData,
+      });
+    },
 
     // Conversations / Chat API
     getConversations: () => request<Conversation[]>("conversations", { method: "GET" }),

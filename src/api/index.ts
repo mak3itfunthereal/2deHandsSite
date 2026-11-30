@@ -1,15 +1,19 @@
 import { ApiError, createApiClient, type ProductFilterParams } from "./client";
 import type { Conversation, Product, UserProfile } from "../types";
-import { initialConversations, products as defaultProducts } from "../utils/mockData";
-import { defaultUser } from "../utils/mockData";
+import { initialConversations, products as defaultProducts, defaultUser } from "../utils/mockData";
 import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
-import { getProductApiImage, populateProductImages } from "./images";
+import {
+  getProductApiImage,
+  populateProductImages,
+  type UploadImagesResponse,
+} from "./images";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 export const rawApiClient = createApiClient(API_BASE_URL || "/api", fetch, {
   getToken: () => getStoredSession()?.token ?? null,
-  onUnauthorized: (token) => window.dispatchEvent(new CustomEvent("bidzaar-unauthorized", { detail: token })),
+  onUnauthorized: (token) =>
+    window.dispatchEvent(new CustomEvent("bidzaar-unauthorized", { detail: token })),
 });
 
 // LocalStorage helpers for offline/fallback caching
@@ -59,8 +63,7 @@ function saveLocalConversations(convs: Conversation[]) {
 /**
  * Unified Marketplace API:
  * Calls the real backend API first; falls back smoothly to local storage
- * so the application works out-of-the-box and is 100% plug-and-play ready for backend integration.
- * All images are dynamically resolved via API.
+ * when running offline. All images & thumbnails are dynamically resolved via API.
  */
 export const api = {
   // HEALTH CHECK & MONITORING
@@ -90,20 +93,23 @@ export const api = {
     }
   },
 
-  // PRODUCTS
+  // MEDIA / PHOTO UPLOAD SERVICE
+  async uploadImages(files: File[]): Promise<UploadImagesResponse> {
+    return await rawApiClient.uploadImages(files);
+  },
+
+  // PRODUCTS DATABASE ENDPOINTS
   async getProducts(params?: ProductFilterParams): Promise<Product[]> {
-    if (API_BASE_URL) {
-      try {
-        const remote = await rawApiClient.getProducts(params);
-        if (remote && Array.isArray(remote)) {
-          const populated = remote.map(populateProductImages);
-          if (populated.length > 0) saveLocalProducts(populated);
-          return populated;
-        }
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API unavailable, falling back to local data:", err);
+    try {
+      const remote = await rawApiClient.getProducts(params);
+      if (remote && Array.isArray(remote)) {
+        const populated = remote.map(populateProductImages);
+        if (populated.length > 0) saveLocalProducts(populated);
+        return populated;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API unavailable, falling back to local data:", err);
     }
 
     let list = getLocalProducts();
@@ -126,15 +132,14 @@ export const api = {
   },
 
   async getProductById(id: number | string): Promise<Product | undefined> {
-    if (API_BASE_URL) {
-      try {
-        const remote = await rawApiClient.getProductById(id);
-        if (remote) return populateProductImages(remote);
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn(`Backend API getProductById(${id}) failed, checking local cache:`, err);
-      }
+    try {
+      const remote = await rawApiClient.getProductById(id);
+      if (remote) return populateProductImages(remote);
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn(`Backend API getProductById(${id}) failed, checking local cache:`, err);
     }
+
     const numId = Number(id);
     const local = getLocalProducts().find((p) => p.id === numId);
     return local ? populateProductImages(local) : undefined;
@@ -142,14 +147,18 @@ export const api = {
 
   async createProduct(newProductData: Omit<Product, "id"> & { id?: number }): Promise<Product> {
     const withImages = populateProductImages(newProductData);
-    if (API_BASE_URL) {
-      try {
-        const created = await rawApiClient.createProduct(withImages);
-        if (created) return populateProductImages(created);
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API createProduct failed, saving to local store:", err);
+    try {
+      const created = await rawApiClient.createProduct(withImages);
+      if (created) {
+        const populated = populateProductImages(created);
+        const current = getLocalProducts();
+        saveLocalProducts([populated, ...current.filter((p) => p.id !== populated.id)]);
+        return populated;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      if (err instanceof ApiError && err.status === 400) throw err;
+      console.warn("Backend API createProduct failed, saving to local store:", err);
     }
 
     const current = getLocalProducts();
@@ -168,32 +177,51 @@ export const api = {
 
   /** Save changes to an existing listing (edit, mark as sold, ...). */
   async updateProduct(product: Product): Promise<Product> {
-    if (API_BASE_URL) {
-      try {
-        return await rawApiClient.updateProduct(product);
-      } catch (err) {
-        console.warn(`Backend API updateProduct(${product.id}) failed, saving locally:`, err);
+    try {
+      const updatedRemote = await rawApiClient.updateProduct(product);
+      if (updatedRemote) {
+        const populated = populateProductImages(updatedRemote);
+        const current = getLocalProducts();
+        saveLocalProducts(current.map((p) => (p.id === populated.id ? populated : p)));
+        return populated;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      if (err instanceof ApiError && err.status === 400) throw err;
+      console.warn(`Backend API updateProduct(${product.id}) failed, saving locally:`, err);
     }
+
     const current = getLocalProducts();
     saveLocalProducts(current.map((p) => (p.id === product.id ? product : p)));
     return product;
   },
 
   async deleteProduct(id: number | string): Promise<boolean> {
-    if (API_BASE_URL) {
-      try {
-        const res = await rawApiClient.deleteProduct(id);
-        return res.success;
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn(`Backend API deleteProduct(${id}) failed:`, err);
+    try {
+      const res = await rawApiClient.deleteProduct(id);
+      if (res?.success) {
+        const current = getLocalProducts();
+        saveLocalProducts(current.filter((p) => p.id !== Number(id)));
+        return true;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn(`Backend API deleteProduct(${id}) failed:`, err);
     }
+
     const current = getLocalProducts();
     const updated = current.filter((p) => p.id !== Number(id));
     saveLocalProducts(updated);
     return true;
+  },
+
+  async addBid(productId: number | string, amount: number, bidderName?: string) {
+    try {
+      return await rawApiClient.addBid(productId, amount, bidderName);
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      return null;
+    }
   },
 
   // CONVERSATIONS
@@ -211,9 +239,10 @@ export const api = {
     }
     return getLocalConversations().map((c) => ({
       ...c,
-      productImage: (!c.productImage || c.productImage.startsWith("data:"))
-        ? getProductApiImage(c.productId ?? 1)
-        : c.productImage,
+      productImage:
+        !c.productImage || c.productImage.startsWith("data:")
+          ? getProductApiImage(c.productId ?? 1)
+          : c.productImage,
     }));
   },
 
@@ -258,7 +287,7 @@ export const api = {
         id: `conv-prod-${product.id}`,
         productId: product.id,
         productTitle: product.title,
-        productImage: resolved.image,
+        productImage: resolved.thumbnail || resolved.image,
         productPrice: product.price,
         initials: product.sellerInitials || product.sellerName?.slice(0, 2).toUpperCase() || "VK",
         name: product.sellerName || "Seller",

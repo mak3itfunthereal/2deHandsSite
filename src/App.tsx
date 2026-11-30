@@ -406,9 +406,13 @@ export default function App() {
   };
 
   const handleBuyProduct = (productId: number) => {
+    const product = productsList.find((p) => p.id === productId);
     setProductsList((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, adStatus: "sold" } : p)),
     );
+    if (product) {
+      void api.updateProduct({ ...product, adStatus: "sold" }).catch(() => {});
+    }
     setNotice("Order placed! Your purchase is protected by Buyer Protection.");
   };
 
@@ -426,6 +430,7 @@ export default function App() {
         };
       }),
     );
+    void api.addBid(productId, bid.amount, bid.bidderName).catch(() => {});
   };
 
   const handleStartChat = async (product: Product, initialMsg?: string) => {

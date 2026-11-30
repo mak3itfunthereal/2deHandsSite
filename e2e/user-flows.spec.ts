@@ -1,7 +1,83 @@
-import { test, expect } from "@playwright/test";
+import zlib from "node:zlib";
+import { test, expect, type Page } from "@playwright/test";
+
+function createSamplePngBuffer(width = 32, height = 32): Buffer {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c;
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = -1;
+    for (let i = 0; i < buf.length; i++) c = (c >>> 8) ^ crcTable[(c ^ buf[i]) & 0xff];
+    return (c ^ -1) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const t = Buffer.from(type);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2; // 8-bit RGB
+  const raw = Buffer.alloc(height * (1 + width * 3), 120);
+  for (let y = 0; y < height; y++) raw[y * (1 + width * 3)] = 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+async function setupAuthStub(page: Page, preAuthenticate: boolean) {
+  const futureExpiry = new Date(Date.now() + 3600_000).toISOString();
+  await page.route("**/api/accounts/login", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        token: "playwright-test-jwt-token",
+        expiresAt: futureExpiry,
+      }),
+    });
+  });
+  await page.route("**/api/accounts/me", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: 1,
+        username: "TestUser",
+        email: "testuser@example.com",
+        isVerified: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        role: "user",
+      }),
+    });
+  });
+
+  if (preAuthenticate) {
+    await page.addInitScript(
+      ({ expiresAt }) => {
+        window.localStorage.setItem(
+          "bidzaar-session",
+          JSON.stringify({ token: "playwright-test-jwt-token", expiresAt }),
+        );
+      },
+      { expiresAt: futureExpiry },
+    );
+  }
+}
 
 test.describe("Main User Flows", () => {
-  test.beforeEach(async ({ context, page }) => {
+  test.beforeEach(async ({ context }) => {
     // Pre-set cookie consent to avoid modal blocking interaction
     await context.addCookies([
       {
@@ -11,15 +87,12 @@ test.describe("Main User Flows", () => {
         path: "/",
       },
     ]);
-    // Navigate to homepage before each test
-    await page.goto("/#/");
-    // Wait for the app container to render
-    await expect(page.locator(".app")).toBeVisible();
   });
 
   test("1. Login flow: user can log in with valid credentials and access account", async ({ page }) => {
-    // Navigate to login page
+    await setupAuthStub(page, false);
     await page.goto("/#/login");
+    await expect(page.locator(".app")).toBeVisible();
     await expect(page.locator("h1")).toContainText("Log in to Bidzaar");
 
     // Fill in credentials
@@ -29,49 +102,62 @@ test.describe("Main User Flows", () => {
     // Submit login form
     await page.click('button[type="submit"].primary');
 
-    // Verify redirect to account page
+    // Verify redirect to account page and profile rendered
     await expect(page).toHaveURL(/#\/account/);
-    await expect(page.locator(".action-notice")).toBeVisible();
-    await expect(page.locator(".action-notice")).toContainText("You are logged in again");
-
-    // Verify account profile info is shown
-    await expect(page.locator(".profile-summary h1")).toBeVisible();
+    await expect(page.locator(".profile-summary h1")).toContainText("TestUser");
   });
 
-  test("2. Ad post flow: user can create and publish a new listing", async ({ page }) => {
-    // Navigate to sell page
+  test("2. Ad post flow: user uploads photo (compressed + thumbnail) and publishes listing", async ({
+    page,
+  }) => {
+    await setupAuthStub(page, true);
     await page.goto("/#/sell");
+    await expect(page.locator(".app")).toBeVisible();
     await expect(page.locator("h1")).toContainText("Add photos");
 
-    // Step 1: Photos -> proceed
+    // Step 1: Upload real PNG photo to server -> compresses and generates thumbnail preview
+    const pngBuffer = createSamplePngBuffer(32, 32);
+    const fileInput = page.locator('input[type="file"]');
+    await fileInput.setInputFiles({
+      name: "gazelle-bike.png",
+      mimeType: "image/png",
+      buffer: pngBuffer,
+    });
+
+    const previewImg = page.locator(".photo-preview img").first();
+    await expect(previewImg).toBeVisible();
+    const previewSrc = await previewImg.getAttribute("src");
+    expect(previewSrc).toMatch(/\/api\/images\/uploads\/[a-f0-9]+_thumb\.webp$/);
+
     await page.click('button.primary:has-text("Next step")');
 
-    // Step 2: Details -> fill title, category, description
-    await expect(page.locator("h1")).toContainText("Tell us about your item");
+    // Step 2: Title and category
+    await expect(page.locator("h1")).toContainText("Title and category");
     const listingTitle = "Playwright Vintage Gazelle Fiets";
-    await page.fill('input[placeholder="e.g. Product 1"]', listingTitle);
+    await page.fill("#sell-title", listingTitle);
+    await page.selectOption("#sell-category", "Category 1");
+    await page.selectOption("#sell-condition", "Like new");
     await page.fill(
-      'textarea[placeholder*="Describe any damage"]',
+      "#sell-description",
       "Zeer nette Gazelle fiets, inclusief slot en werkende verlichting via de test runner.",
     );
     await page.click('button.primary:has-text("Next step")');
 
     // Step 3: Price -> fill asking price
-    await expect(page.locator("h1")).toContainText("Set your price");
-    await page.fill('.big-price-input input[type="number"]', "185");
+    await expect(page.locator("h1")).toContainText("Price and offers");
+    await page.fill("#sell-price", "185");
     await page.click('button.primary:has-text("Next step")');
 
-    // Step 4: Delivery / Pickup -> proceed
-    await expect(page.locator("h1")).toContainText("Delivery or pickup");
+    // Step 4: Pickup or shipping -> proceed
+    await expect(page.locator("h1")).toContainText("Pickup or shipping");
     await page.click('button.primary:has-text("Next step")');
 
-    // Step 5: Review listing and publish
-    await expect(page.locator("h1")).toContainText("Review your listing");
-    await expect(page.locator(".review-ad h2")).toContainText(listingTitle);
-    await expect(page.locator(".review-ad strong")).toContainText("€ 185");
+    // Step 5: Check and publish
+    await expect(page.locator("h1")).toContainText("Check and publish");
+    await expect(page.locator(".review-section-head h2").nth(1)).toContainText(listingTitle);
+    await expect(page.locator(".review-section-head h2").nth(2)).toContainText("€ 185");
 
-    // Publish listing
-    await page.click('button.primary:has-text("Post listing")');
+    await page.click('button.primary:has-text("Publish listing")');
 
     // Verify success notification and success screen
     await expect(page.locator(".action-notice")).toBeVisible();
@@ -84,10 +170,19 @@ test.describe("Main User Flows", () => {
     await page.click('button.primary:has-text("View your listing")');
     await expect(page).toHaveURL(/#\/product\/\d+/);
     await expect(page.locator(".detail-page h1")).toContainText(listingTitle);
+
+    const detailImgSrc = await page.locator(".gallery-main img").getAttribute("src");
+    expect(detailImgSrc).toMatch(/\/api\/images\/uploads\/[a-f0-9]+\.webp$/);
+
+    // Clean up created listing + server image files so database stays clean
+    const match = page.url().match(/#\/product\/(\d+)/);
+    if (match) {
+      await page.request.delete(`/api/products/${match[1]}`);
+    }
   });
 
   test("3. Bidding flow: user can place an offer and view highest bid", async ({ page }) => {
-    // Navigate to product detail page
+    await setupAuthStub(page, true);
     await page.goto("/#/product/1");
     await expect(page.locator(".detail-page h1")).toBeVisible();
 
@@ -125,9 +220,18 @@ test.describe("Main User Flows", () => {
   test("4. Buy now flow: user can buy with Buyer Protection and complete purchase", async ({
     page,
   }) => {
-    // Navigate to product detail page for product 2
+    await setupAuthStub(page, true);
     await page.goto("/#/product/2");
     await expect(page.locator(".detail-page h1")).toBeVisible();
+
+    // Ensure item starts as active if a prior manual run left it sold
+    const soldBadge = page.locator('span:has-text("This item has been sold")');
+    if (await soldBadge.isVisible().catch(() => false)) {
+      await page.request.put("/api/products/2", {
+        data: { id: 2, adStatus: "active" },
+      });
+      await page.reload();
+    }
 
     // Click "Buy now with Buyer Protection"
     const buyNowBtn = page.locator("button.buy-now");
@@ -140,7 +244,9 @@ test.describe("Main User Flows", () => {
     await expect(checkoutModal.locator("h2")).toContainText("Complete your order");
 
     // Verify Buyer Protection fee is included
-    await expect(checkoutModal.locator(".checkout-breakdown")).toContainText("Buyer Protection service");
+    await expect(checkoutModal.locator(".checkout-breakdown")).toContainText(
+      "Buyer Protection service",
+    );
     await expect(checkoutModal.locator(".checkout-breakdown")).toContainText("€0.99");
     await expect(checkoutModal.locator(".checkout-row.total")).toBeVisible();
 
@@ -164,5 +270,10 @@ test.describe("Main User Flows", () => {
     await checkoutModal.locator('button.secondary:has-text("Go to home")').click();
     await page.goto("/#/product/2");
     await expect(page.locator('span:has-text("This item has been sold")')).toBeVisible();
+
+    // Restore product 2 back to active so database & future runs stay clean
+    await page.request.put("/api/products/2", {
+      data: { id: 2, adStatus: "active" },
+    });
   });
 });

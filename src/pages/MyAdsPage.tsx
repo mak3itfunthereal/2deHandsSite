@@ -135,7 +135,7 @@ export default function MyAdsPage({
             return (
               <article className="manage-listing" key={product.id}>
                 <img
-                  src={product.image}
+                  src={product.thumbnail || product.image}
                   alt={product.title}
                   onError={(e) => {
                     e.currentTarget.src = GRAY_IMAGE;

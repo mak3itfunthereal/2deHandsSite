@@ -1,7 +1,7 @@
 /**
  * Dynamic Image API Service
- * Loads, optimizes, and resolves real product and category images dynamically via API.
- * No hardcoded images: URLs are generated dynamically with WebP format, responsive sizing, and crop parameters.
+ * Loads, optimizes, and resolves product and category images dynamically via API,
+ * including fast-loading server-generated WebP thumbnails.
  */
 
 export const FALLBACK_IMAGE =
@@ -12,6 +12,26 @@ export interface ImageOptions {
   height?: number;
   quality?: number;
   format?: "webp" | "auto";
+}
+
+export interface UploadedImageInfo {
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+  originalSize: number;
+  compressedSize: number;
+  thumbnailSize: number;
+  width: number;
+  height: number;
+  thumbnailWidth: number;
+  thumbnailHeight: number;
+  format: string;
+}
+
+export interface UploadImagesResponse {
+  url: string;
+  thumbnailUrl: string;
+  images: UploadedImageInfo[];
 }
 
 /**
@@ -26,23 +46,44 @@ const CATEGORY_IMAGE_IDS: Record<string, string> = {
   "6": "1511707171634-5f897ff02aa9", // Modern Smartphone
   "7": "1485955900006-10f4d324d411", // Monstera Plant
   "8": "1555041469-a586c61ea9bc", // Scandinavian Living Room
-  "bikes": "1485965120184-e220f721d03e",
-  "fietsen": "1485965120184-e220f721d03e",
-  "electronics": "1516035069371-29a1b244cc32",
-  "elektronica": "1516035069371-29a1b244cc32",
-  "furniture": "1580481077197-76b611e9f196",
-  "meubels": "1580481077197-76b611e9f196",
-  "clothing": "1523381210434-271e8be1f52b",
-  "kleding": "1523381210434-271e8be1f52b",
-  "books": "1544716278-ca5e3f4abd8c",
-  "boeken": "1544716278-ca5e3f4abd8c",
-  "sports": "1517649763962-0c623266ddc0",
-  "sport": "1517649763962-0c623266ddc0",
-  "garden": "1416879595882-3373a0480b5b",
-  "tuin": "1416879595882-3373a0480b5b",
-  "kids": "1515488042361-ee00e0ddd4e4",
-  "kinderen": "1515488042361-ee00e0ddd4e4",
+  bikes: "1485965120184-e220f721d03e",
+  fietsen: "1485965120184-e220f721d03e",
+  electronics: "1516035069371-29a1b244cc32",
+  elektronica: "1516035069371-29a1b244cc32",
+  furniture: "1580481077197-76b611e9f196",
+  meubels: "1580481077197-76b611e9f196",
+  clothing: "1523381210434-271e8be1f52b",
+  kleding: "1523381210434-271e8be1f52b",
+  books: "1544716278-ca5e3f4abd8c",
+  boeken: "1544716278-ca5e3f4abd8c",
+  sports: "1517649763962-0c623266ddc0",
+  sport: "1517649763962-0c623266ddc0",
+  garden: "1416879595882-3373a0480b5b",
+  tuin: "1416879595882-3373a0480b5b",
+  kids: "1515488042361-ee00e0ddd4e4",
+  kinderen: "1515488042361-ee00e0ddd4e4",
 };
+
+/**
+ * Derives a fast-loading thumbnail preview URL from a stored image URL.
+ */
+export function getThumbnailUrl(imageUrl: string): string {
+  if (!imageUrl) return "";
+
+  if (
+    imageUrl.startsWith("/api/images/uploads/") &&
+    imageUrl.endsWith(".webp") &&
+    !imageUrl.endsWith("_thumb.webp")
+  ) {
+    return `${imageUrl.slice(0, -5)}_thumb.webp`;
+  }
+
+  if (imageUrl.includes("images.unsplash.com")) {
+    return imageUrl.replace(/w=\d+/g, "w=400").replace(/h=\d+/g, "h=300");
+  }
+
+  return imageUrl;
+}
 
 /**
  * Dynamically resolves an optimized image URL via API for any product or category.
@@ -90,7 +131,7 @@ export function getProductApiImage(
  */
 export function getProductGalleryApiImages(
   productId: number | string,
-  category?: string,
+  _category?: string,
   count = 3,
 ): string[] {
   const numId = Number(productId) || 1;
@@ -105,34 +146,56 @@ export function getProductGalleryApiImages(
 }
 
 /**
- * Dynamically fills all image fields of a product object via the API so nothing is hardcoded.
+ * Dynamically fills all image and thumbnail fields of a product object via the API.
+ * Preserves real server-uploaded WebP paths and user-uploaded photos.
  */
 export function populateProductImages<
-  T extends { id?: number; category?: string; image?: string; images?: string[] },
->(product: T): T & { image: string; images: string[] } {
-  const needsImage =
-    !product.image ||
-    product.image.startsWith("data:") ||
-    product.image === FALLBACK_IMAGE ||
-    product.image.includes("fill='%23e2e8f0'");
+  T extends {
+    id?: number;
+    category?: string;
+    image?: string;
+    thumbnail?: string;
+    images?: string[];
+    thumbnails?: string[];
+  },
+>(product: T): T & { image: string; thumbnail: string; images: string[]; thumbnails: string[] } {
+  const hasRealImage =
+    Boolean(product.image) &&
+    !product.image!.startsWith("data:") &&
+    product.image !== FALLBACK_IMAGE &&
+    !product.image!.includes("fill='%23e2e8f0'");
 
-  const resolvedImage = needsImage
-    ? getProductApiImage(product, 600, 450)
-    : product.image!;
+  const isUserDataUrl = Boolean(product.image?.startsWith("data:image/jpeg")) ||
+    Boolean(product.image?.startsWith("data:image/png")) ||
+    Boolean(product.image?.startsWith("data:image/webp"));
 
-  const needsGallery =
-    !product.images ||
-    product.images.length === 0 ||
-    product.images.every((img) => img.startsWith("data:"));
+  const resolvedImage =
+    hasRealImage || isUserDataUrl
+      ? product.image!
+      : getProductApiImage(product, 600, 450);
 
-  const resolvedGallery = needsGallery
-    ? getProductGalleryApiImages(product.id || 1, product.category, 3)
-    : product.images!;
+  const hasGallery =
+    Boolean(product.images && product.images.length > 0) &&
+    product.images!.every((img) => Boolean(img) && !img.includes("fill='%23e2e8f0'"));
+
+  const resolvedGallery = hasGallery
+    ? product.images!
+    : hasRealImage || isUserDataUrl
+      ? [resolvedImage]
+      : getProductGalleryApiImages(product.id || 1, product.category, 3);
+
+  const resolvedThumbnail = product.thumbnail || getThumbnailUrl(resolvedImage);
+  const resolvedThumbnails =
+    product.thumbnails && product.thumbnails.length === resolvedGallery.length
+      ? product.thumbnails
+      : resolvedGallery.map(getThumbnailUrl);
 
   return {
     ...product,
     image: resolvedImage,
+    thumbnail: resolvedThumbnail,
     images: resolvedGallery,
+    thumbnails: resolvedThumbnails,
   };
 }
 

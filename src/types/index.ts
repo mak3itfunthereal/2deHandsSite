@@ -57,7 +57,9 @@ export type Product = {
   state: string;
   category: string;
   image: string;
+  thumbnail?: string;
   images?: string[];
+  thumbnails?: string[];
   description?: string;
   top?: boolean;
   lat: number;

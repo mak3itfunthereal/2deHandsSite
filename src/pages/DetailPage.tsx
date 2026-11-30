@@ -3,6 +3,7 @@ import type { Page, Product } from "../types";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
+import { getThumbnailUrl } from "../api/images";
 
 export default function DetailPage({
   setPage,
@@ -181,7 +182,7 @@ export default function DetailPage({
                   type="button"
                 >
                   <img
-                    src={imgSrc}
+                    src={product.thumbnails?.[i] || getThumbnailUrl(imgSrc)}
                     alt=""
                     width={80}
                     height={60}
@@ -461,7 +462,7 @@ export default function DetailPage({
                 {/* Product preview */}
                 <div className="checkout-product-preview">
                   <img
-                    src={product.image}
+                    src={product.thumbnail || product.image}
                     alt={product.title}
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_IMAGE;
