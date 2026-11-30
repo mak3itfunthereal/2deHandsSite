@@ -390,12 +390,12 @@ export default function App() {
     productId: number,
     status: "active" | "reserved" | "sold",
   ) => {
-    const product = productsList.find((p) => p.id === productId);
-    if (!product) return;
-    const saved = await api.updateProduct({ ...product, adStatus: status });
-    setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? saved : p)),
-    );
+    const saved = await api.updateProductStatus(productId, status);
+    if (saved) {
+      setProductsList((prev) =>
+        prev.map((p) => (p.id === productId ? saved : p)),
+      );
+    }
     setNotice(
       status === "sold"
         ? "Listing marked as sold."
@@ -406,13 +406,10 @@ export default function App() {
   };
 
   const handleBuyProduct = (productId: number) => {
-    const product = productsList.find((p) => p.id === productId);
     setProductsList((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, adStatus: "sold" } : p)),
     );
-    if (product) {
-      void api.updateProduct({ ...product, adStatus: "sold" }).catch(() => {});
-    }
+    void api.markAsSold(productId).catch(() => {});
     setNotice("Order placed! Your purchase is protected by Buyer Protection.");
   };
 

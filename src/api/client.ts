@@ -164,8 +164,29 @@ export function createApiClient(
         body: JSON.stringify(product),
       }),
 
-    deleteProduct: (id: number | string) =>
-      request<{ success: boolean }>(`products/${id}`, { method: "DELETE" }),
+    deleteProduct: (id: number | string, permanent = false) =>
+      request<{ success: boolean; softDeleted?: boolean; status?: string }>(
+        `products/${id}${permanent ? "?permanent=true" : ""}`,
+        { method: "DELETE" },
+      ),
+
+    softDeleteProduct: (id: number | string) =>
+      request<{ success: boolean; softDeleted: boolean; status: string }>(
+        `products/${id}/soft-delete`,
+        { method: "PATCH" },
+      ),
+
+    markAsSold: (id: number | string) =>
+      request<Product>(`products/${id}/sold`, { method: "PATCH" }),
+
+    updateProductStatus: (
+      id: number | string,
+      status: "active" | "reserved" | "sold" | "archived" | "draft",
+    ) =>
+      request<Product>(`products/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
 
     addBid: (productId: number | string, amount: number, bidderName?: string) =>
       request<{ id: string; bidderName: string; amount: number; time: string; status?: string }>(

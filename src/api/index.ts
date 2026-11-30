@@ -215,6 +215,54 @@ export const api = {
     return true;
   },
 
+  async markAsSold(id: number | string): Promise<Product | undefined> {
+    try {
+      const updatedRemote = await rawApiClient.markAsSold(id);
+      if (updatedRemote) {
+        const populated = populateProductImages(updatedRemote);
+        const current = getLocalProducts();
+        saveLocalProducts(current.map((p) => (p.id === populated.id ? populated : p)));
+        return populated;
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn(`Backend API markAsSold(${id}) failed, updating local state:`, err);
+    }
+
+    const current = getLocalProducts();
+    const target = current.find((p) => p.id === Number(id));
+    if (!target) return undefined;
+    const updated = { ...target, adStatus: "sold" as const };
+    saveLocalProducts(current.map((p) => (p.id === updated.id ? updated : p)));
+    return updated;
+  },
+
+  async updateProductStatus(
+    id: number | string,
+    status: "active" | "reserved" | "sold",
+  ): Promise<Product | undefined> {
+    try {
+      const updatedRemote = await rawApiClient.updateProductStatus(id, status);
+      if (updatedRemote) {
+        const populated = populateProductImages(updatedRemote);
+        const current = getLocalProducts();
+        saveLocalProducts(current.map((p) => (p.id === populated.id ? populated : p)));
+        return populated;
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      if (err instanceof ApiError && err.status === 400) throw err;
+      console.warn(`Backend API updateProductStatus(${id}) failed, updating local state:`, err);
+    }
+
+    const current = getLocalProducts();
+    const target = current.find((p) => p.id === Number(id));
+    if (!target) return undefined;
+    const updated = { ...target, adStatus: status };
+    saveLocalProducts(current.map((p) => (p.id === updated.id ? updated : p)));
+    return updated;
+  },
+
   async addBid(productId: number | string, amount: number, bidderName?: string) {
     try {
       return await rawApiClient.addBid(productId, amount, bidderName);

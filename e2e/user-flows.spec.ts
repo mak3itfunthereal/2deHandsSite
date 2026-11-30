@@ -177,7 +177,7 @@ test.describe("Main User Flows", () => {
     // Clean up created listing + server image files so database stays clean
     const match = page.url().match(/#\/product\/(\d+)/);
     if (match) {
-      await page.request.delete(`/api/products/${match[1]}`);
+      await page.request.delete(`/api/products/${match[1]}?permanent=true`);
     }
   });
 
@@ -227,8 +227,8 @@ test.describe("Main User Flows", () => {
     // Ensure item starts as active if a prior manual run left it sold
     const soldBadge = page.locator('span:has-text("This item has been sold")');
     if (await soldBadge.isVisible().catch(() => false)) {
-      await page.request.put("/api/products/2", {
-        data: { id: 2, adStatus: "active" },
+      await page.request.patch("/api/products/2/status", {
+        data: { status: "active" },
       });
       await page.reload();
     }

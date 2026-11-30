@@ -63,3 +63,29 @@ test("deleteCurrentAccount sends an authenticated DELETE request with the leavin
   assert.equal(requestOptions.headers.get("Authorization"), "Bearer session-token");
   assert.deepEqual(JSON.parse(requestOptions.body), { reason: "Privacy reasons" });
 });
+
+
+test("createApiClient supports markAsSold, updateProductStatus, and softDeleteProduct endpoints", async () => {
+  const calls = [];
+  const client = createApiClient("http://localhost:3000/api", async (url, options) => {
+    calls.push({ url: String(url), method: options.method, body: options.body });
+    return {
+      ok: true,
+      text: async () => JSON.stringify({ id: 5, adStatus: "sold", success: true, softDeleted: true }),
+    };
+  });
+
+  await client.markAsSold(5);
+  await client.updateProductStatus(5, "reserved");
+  await client.softDeleteProduct(5);
+
+  assert.equal(calls[0].url, "http://localhost:3000/api/products/5/sold");
+  assert.equal(calls[0].method, "PATCH");
+
+  assert.equal(calls[1].url, "http://localhost:3000/api/products/5/status");
+  assert.equal(calls[1].method, "PATCH");
+  assert.deepEqual(JSON.parse(calls[1].body), { status: "reserved" });
+
+  assert.equal(calls[2].url, "http://localhost:3000/api/products/5/soft-delete");
+  assert.equal(calls[2].method, "PATCH");
+});
