@@ -1,16 +1,24 @@
-import { createApiClient, type ProductFilterParams } from "./client";
+import { ApiError, createApiClient, type ProductFilterParams } from "./client";
 import type { Conversation, Product, UserProfile } from "../types";
 import { initialConversations, products as defaultProducts } from "../utils/mockData";
 import { defaultUser } from "../utils/mockData";
+import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
 import { getProductApiImage, populateProductImages } from "./images";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
-export const rawApiClient = createApiClient(API_BASE_URL || "/api");
+export const rawApiClient = createApiClient(API_BASE_URL || "/api", fetch, {
+  getToken: () => getStoredSession()?.token ?? null,
+  onUnauthorized: (token) => window.dispatchEvent(new CustomEvent("bidzaar-unauthorized", { detail: token })),
+});
 
 // LocalStorage helpers for offline/fallback caching
 const PRODUCTS_KEY = "bidzaar-products-cache";
 const CONVERSATIONS_KEY = "bidzaar-conversations-cache";
+
+function rethrowAuthorizationError(error: unknown) {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
+}
 
 function getLocalProducts(): Product[] {
   try {
@@ -84,15 +92,18 @@ export const api = {
 
   // PRODUCTS
   async getProducts(params?: ProductFilterParams): Promise<Product[]> {
-    try {
-      const remote = await rawApiClient.getProducts(params);
-      if (remote && Array.isArray(remote) && remote.length > 0) {
-        const populated = remote.map(populateProductImages);
-        saveLocalProducts(populated);
-        return populated;
+    if (API_BASE_URL) {
+      try {
+        const remote = await rawApiClient.getProducts(params);
+        if (remote && Array.isArray(remote)) {
+          const populated = remote.map(populateProductImages);
+          if (populated.length > 0) saveLocalProducts(populated);
+          return populated;
+        }
+      } catch (err) {
+        rethrowAuthorizationError(err);
+        console.warn("Backend API unavailable, falling back to local data:", err);
       }
-    } catch (err) {
-      console.warn("Backend API getProducts fallback to local store:", err);
     }
 
     let list = getLocalProducts();
@@ -115,11 +126,14 @@ export const api = {
   },
 
   async getProductById(id: number | string): Promise<Product | undefined> {
-    try {
-      const remote = await rawApiClient.getProductById(id);
-      if (remote) return populateProductImages(remote);
-    } catch {
-      // ignore
+    if (API_BASE_URL) {
+      try {
+        const remote = await rawApiClient.getProductById(id);
+        if (remote) return populateProductImages(remote);
+      } catch (err) {
+        rethrowAuthorizationError(err);
+        console.warn(`Backend API getProductById(${id}) failed, checking local cache:`, err);
+      }
     }
     const numId = Number(id);
     const local = getLocalProducts().find((p) => p.id === numId);
@@ -128,11 +142,14 @@ export const api = {
 
   async createProduct(newProductData: Omit<Product, "id"> & { id?: number }): Promise<Product> {
     const withImages = populateProductImages(newProductData);
-    try {
-      const created = await rawApiClient.createProduct(withImages);
-      if (created) return populateProductImages(created);
-    } catch (err) {
-      console.warn("Backend API createProduct failed, saving to local store:", err);
+    if (API_BASE_URL) {
+      try {
+        const created = await rawApiClient.createProduct(withImages);
+        if (created) return populateProductImages(created);
+      } catch (err) {
+        rethrowAuthorizationError(err);
+        console.warn("Backend API createProduct failed, saving to local store:", err);
+      }
     }
 
     const current = getLocalProducts();
@@ -149,12 +166,29 @@ export const api = {
     return created;
   },
 
+  /** Save changes to an existing listing (edit, mark as sold, ...). */
+  async updateProduct(product: Product): Promise<Product> {
+    if (API_BASE_URL) {
+      try {
+        return await rawApiClient.updateProduct(product);
+      } catch (err) {
+        console.warn(`Backend API updateProduct(${product.id}) failed, saving locally:`, err);
+      }
+    }
+    const current = getLocalProducts();
+    saveLocalProducts(current.map((p) => (p.id === product.id ? product : p)));
+    return product;
+  },
+
   async deleteProduct(id: number | string): Promise<boolean> {
-    try {
-      const res = await rawApiClient.deleteProduct(id);
-      if (res && res.success) return true;
-    } catch (err) {
-      console.warn(`Backend API deleteProduct(${id}) failed:`, err);
+    if (API_BASE_URL) {
+      try {
+        const res = await rawApiClient.deleteProduct(id);
+        return res.success;
+      } catch (err) {
+        rethrowAuthorizationError(err);
+        console.warn(`Backend API deleteProduct(${id}) failed:`, err);
+      }
     }
     const current = getLocalProducts();
     const updated = current.filter((p) => p.id !== Number(id));
@@ -164,13 +198,16 @@ export const api = {
 
   // CONVERSATIONS
   async getConversations(): Promise<Conversation[]> {
-    try {
-      const remote = await rawApiClient.getConversations();
-      if (remote && Array.isArray(remote) && remote.length > 0) {
-        return remote;
+    if (API_BASE_URL) {
+      try {
+        const remote = await rawApiClient.getConversations();
+        if (remote && Array.isArray(remote) && remote.length > 0) {
+          return remote;
+        }
+      } catch (err) {
+        rethrowAuthorizationError(err);
+        console.warn("Backend API getConversations failed, using local conversations:", err);
       }
-    } catch (err) {
-      // ignore
     }
     return getLocalConversations().map((c) => ({
       ...c,
@@ -189,6 +226,7 @@ export const api = {
       try {
         return await rawApiClient.sendMessage(conversationId, { text, sender });
       } catch (err) {
+        rethrowAuthorizationError(err);
         console.warn("Backend API sendMessage failed, using local store:", err);
       }
     }
@@ -248,6 +286,7 @@ export const api = {
       try {
         return await rawApiClient.getUserProfile();
       } catch (err) {
+        rethrowAuthorizationError(err);
         console.warn("Backend API getUserProfile failed:", err);
       }
     }

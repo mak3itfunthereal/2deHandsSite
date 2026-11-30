@@ -8,7 +8,23 @@ export type Page =
   | "my-ads"
   | "settings"
   | "login"
-  | "register";
+  | "register"
+  | "forgot-password"
+  | "reset-password";
+
+export type Account = {
+  id: number;
+  username: string;
+  email: string;
+  isVerified: boolean;
+  createdAt: string;
+  role: string;
+};
+
+export type AuthSession = {
+  token: string;
+  expiresAt: string;
+};
 
 export type UserProfile = {
   firstName: string;
@@ -56,6 +72,10 @@ export type Product = {
   allowsShipping?: boolean;
   allowsPickup?: boolean;
   allowsOffers?: boolean;
+  /** How many times the ad was viewed (comes from the backend) */
+  views?: number;
+  /** How many users saved this ad as favorite (comes from the backend) */
+  favoritesCount?: number;
   allowsProtection?: boolean;
   bids?: Array<{
     id: string;
