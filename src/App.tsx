@@ -35,6 +35,7 @@ import PasswordRecoveryPage from "./pages/PasswordRecoveryPage";
 import { loadFavorites, saveFavorites } from "./api/favorites";
 import { cityAt } from "./api/location";
 import { RADIUS_DEFAULT } from "./utils/location";
+import { loadReviews, saveReviews } from "./utils/reviews";
 
 function loadStoredFavorites(): Set<number> {
   return new Set(loadFavorites());
@@ -159,7 +160,13 @@ export default function App() {
     rawApiClient.getCurrentAccount(session.token).then((current) => {
       if (!active) return;
       setAccount(current);
-      setUser({ firstName: current.username, lastName: "", email: current.email });
+      setUser({
+        firstName: current.username,
+        lastName: "",
+        email: current.email,
+        identityVerificationStatus: current.identityVerificationStatus,
+        identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+      });
       setAuthLoading(false);
     }).catch((err: unknown) => {
       if (!active) return;
@@ -522,7 +529,13 @@ export default function App() {
     const nextSession = await rawApiClient.login(email, password);
     const current = await rawApiClient.getCurrentAccount(nextSession.token);
     saveSession(nextSession);
-    setUser({ firstName: current.username, lastName: "", email: current.email });
+    setUser({
+      firstName: current.username,
+      lastName: "",
+      email: current.email,
+      identityVerificationStatus: current.identityVerificationStatus,
+      identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+    });
     setAccount(current);
     setAuthError("");
     setSession(nextSession);

@@ -1,7 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { LocationPreference, Page, UserProfile } from "../types";
 import { userInitials } from "../utils/marketplace";
 import { Icon } from "../components/ui";
+import { rawApiClient } from "../api";
+import { ApiError } from "../api/client";
+
+const MAX_ID_IMAGE_BYTES = 5 * 1024 * 1024;
+const ID_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function getIdentityUploadErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    try {
+      const body: unknown = JSON.parse(error.responseBody);
+      if (typeof body === "object" && body !== null && "message" in body &&
+          typeof body.message === "string") {
+        return body.message;
+      }
+    } catch {
+      return error.message;
+    }
+  }
+  return error instanceof Error ? error.message : "The ID image could not be uploaded.";
+}
 
 export default function SettingsPage({
   setPage,
@@ -32,6 +52,11 @@ export default function SettingsPage({
 
   const [saved, setSaved] = useState(false);
   const [profileDraft, setProfileDraft] = useState<UserProfile>(user);
+  const [identityDocumentFile, setIdentityDocumentFile] = useState<File | null>(null);
+  const [identityUploadError, setIdentityUploadError] = useState("");
+  const [identityUploadSuccess, setIdentityUploadSuccess] = useState("");
+  const [identityUploading, setIdentityUploading] = useState(false);
+  const identityFileInput = useRef<HTMLInputElement>(null);
   const [cityDraft, setCityDraft] = useState(location?.city || "City 1");
   const [bioDraft, setBioDraft] = useState("Active member of the platform.");
 
@@ -100,6 +125,51 @@ export default function SettingsPage({
 
   const handleRemoveAvatar = () => {
     setProfileDraft((prev) => ({ ...prev, avatar: undefined }));
+  };
+
+  const handleIdentityFileChange = (file: File | undefined) => {
+    setIdentityUploadError("");
+    setIdentityUploadSuccess("");
+    setIdentityDocumentFile(null);
+    if (!file) return;
+
+    if (!ID_IMAGE_TYPES.includes(file.type)) {
+      setIdentityUploadError("Choose a JPEG, PNG, or WebP image.");
+      if (identityFileInput.current) identityFileInput.current.value = "";
+      return;
+    }
+    if (file.size > MAX_ID_IMAGE_BYTES) {
+      setIdentityUploadError("The image must be 5 MB or smaller.");
+      if (identityFileInput.current) identityFileInput.current.value = "";
+      return;
+    }
+
+    setIdentityDocumentFile(file);
+  };
+
+  const handleIdentityDocumentUpload = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!identityDocumentFile || identityUploading) return;
+
+    setIdentityUploading(true);
+    setIdentityUploadError("");
+    setIdentityUploadSuccess("");
+    try {
+      const result = await rawApiClient.uploadIdentityDocument(identityDocumentFile);
+      const updatedProfile = {
+        ...profileDraft,
+        identityVerificationStatus: result.status,
+      };
+      setProfileDraft(updatedProfile);
+      onUserChange(updatedProfile);
+      setIdentityDocumentFile(null);
+      if (identityFileInput.current) identityFileInput.current.value = "";
+      setIdentityUploadSuccess("Your ID image was submitted for review.");
+    } catch (error) {
+      setIdentityUploadError(getIdentityUploadErrorMessage(error));
+    } finally {
+      setIdentityUploading(false);
+    }
   };
 
   const handleClearHistory = () => {
@@ -286,6 +356,80 @@ export default function SettingsPage({
                   placeholder="Tell us about yourself, your reliability, or what you're looking for..."
                 />
               </label>
+
+              <section className="identity-verification-panel" aria-labelledby="identity-verification-title">
+                <div>
+                  <h3 id="identity-verification-title">ID verification</h3>
+                  <p>
+                    Upload a photo of your ID card so our team can review your identity. Your
+                    verified badge only appears after approval.
+                  </p>
+                </div>
+                {profileDraft.identityVerificationStatus === "verified" ? (
+                  <span className="identity-verified-badge">
+                    <Icon name="check" size={13} /> ID verified
+                  </span>
+                ) : (
+                  <>
+                    {profileDraft.identityVerificationStatus === "pending" && (
+                      <p className="identity-verification-status">
+                        Your ID is being reviewed.
+                      </p>
+                    )}
+                    {profileDraft.identityVerificationStatus === "rejected" && (
+                      <p className="identity-verification-status">
+                        Your ID could not be verified. You can submit a new image.
+                      </p>
+                    )}
+                    {profileDraft.identityVerificationStatus !== "pending" && (
+                      profileDraft.identityDocumentUploadEnabled ? (
+                        <form className="identity-upload-form" onSubmit={handleIdentityDocumentUpload}>
+                          <label className="identity-upload-label">
+                            ID card photo
+                            <input
+                              ref={identityFileInput}
+                              type="file"
+                              accept={ID_IMAGE_TYPES.join(",")}
+                              disabled={identityUploading}
+                              onChange={(event) => handleIdentityFileChange(event.target.files?.[0])}
+                            />
+                          </label>
+                          <small className="identity-upload-notice">
+                            JPEG, PNG, or WebP, up to 5 MB. The image is kept private for review
+                            and deleted after a decision. Use a test image in the test environment.
+                          </small>
+                          {identityDocumentFile && (
+                            <p className="identity-file-name">
+                              Selected: {identityDocumentFile.name}
+                            </p>
+                          )}
+                          {identityUploadError && (
+                            <p className="identity-upload-error" role="alert">
+                              {identityUploadError}
+                            </p>
+                          )}
+                          {identityUploadSuccess && (
+                            <p className="identity-upload-success" role="status">
+                              {identityUploadSuccess}
+                            </p>
+                          )}
+                          <button
+                            className="primary"
+                            type="submit"
+                            disabled={!identityDocumentFile || identityUploading}
+                          >
+                            {identityUploading ? "Uploading..." : "Submit ID image"}
+                          </button>
+                        </form>
+                      ) : (
+                        <small className="identity-upload-notice">
+                          ID uploads are disabled on this server. No image is sent or saved.
+                        </small>
+                      )
+                    )}
+                  </>
+                )}
+              </section>
             </div>
           )}
 

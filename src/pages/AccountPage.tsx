@@ -3,6 +3,7 @@ import type { Account, LocationPreference, Page, Product, Review, UserProfile } 
 import { products as defaultProducts, userFullName, userInitials } from "../utils/marketplace";
 import { Icon, ProductGrid } from "../components/ui";
 import { getReviewSummary } from "../utils/reviews";
+import IdentityReviewPanel from "../components/IdentityReviewPanel";
 
 export default function AccountPage({
   setPage,
@@ -47,6 +48,11 @@ export default function AccountPage({
             <span className="verified">
               <Icon name="check" size={13} /> {account?.isVerified ? "Account verified" : "Account not verified"}
             </span>
+            {user.identityVerificationStatus === "verified" && (
+              <span className="identity-verified-badge">
+                <Icon name="check" size={13} /> ID verified
+              </span>
+            )}
             <p className="profile-rating">
               <span className="stars" aria-label={`${profileReviews.average.toFixed(1)} out of 5 stars`}>
                 ★★★★★
@@ -59,6 +65,8 @@ export default function AccountPage({
           </button>
         </div>
       </section>
+
+      {account?.role === "admin" && user.identityDocumentUploadEnabled && <IdentityReviewPanel />}
 
       <div className="account-layout">
         <nav className="account-nav">

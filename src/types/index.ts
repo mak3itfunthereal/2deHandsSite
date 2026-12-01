@@ -19,6 +19,8 @@ export type Account = {
   isVerified: boolean;
   createdAt: string;
   role: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
 };
 
 export type AuthSession = {
@@ -26,12 +28,20 @@ export type AuthSession = {
   expiresAt: string;
 };
 
+export type IdentityVerificationStatus =
+  | "not_submitted"
+  | "pending"
+  | "verified"
+  | "rejected";
+
 export type UserProfile = {
   firstName: string;
   lastName: string;
   email: string;
   phone?: string;
   avatar?: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
 };
 
 export type Review = {

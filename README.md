@@ -23,6 +23,22 @@ currently logs reset links in development; configure a real email provider to
 send them and create its password-reset token table before using this flow.
 Profile editing and account deletion are not connected to the account API.
 
+## ID verification
+
+The settings page accepts JPEG, PNG, or WebP ID images up to 5 MB. Uploads use
+the signed-in account and remain pending until an `admin` reviewer approves or
+rejects them. The image bytes are deleted after the decision; status and review
+timestamps remain. The frontend never stores the image in browser storage.
+
+Uploads are disabled by default with `IdentityDocuments:Enabled=false`. For
+local testing, point `ConnectionStrings__DefaultConnection` to a non-production
+SQL Server database, enable `IdentityDocuments__Enabled`, and apply
+`Eindproject/Eindproject/Data/Migrations/001_CreateIdentityDocuments.sql` from
+the backend repository to that test database. The backend does not apply schema
+changes automatically. Test with dummy images, not real identity documents,
+and do not enable uploads against production until storage encryption and
+operational review are in place.
+
 ## Project structure
 
 - `public/` - static files served as-is.
