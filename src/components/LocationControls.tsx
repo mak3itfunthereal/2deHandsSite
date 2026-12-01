@@ -1,8 +1,16 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { LocationPreference } from "../types";
+import { cityAt, searchDutchPlace } from "../api/location";
 import { distanceBetween, locations } from "../utils/marketplace";
+import { RADIUS_MAX, RADIUS_MIN, RADIUS_STEP } from "../utils/location";
 import { Icon } from "./Icon";
 
+/**
+ * Pick where you are and how far you want to look (work item 517).
+ * - Type a Dutch city or postcode, or use your current location
+ * - Distance slider from 5 to 50 km
+ * Used in the header location menu and in the search filters.
+ */
 export function LocationControls({
   location,
   onChange,
@@ -12,12 +20,14 @@ export function LocationControls({
   onChange: (location: LocationPreference) => void;
   onDone?: () => void;
 }) {
+  const id = useId();
   const [query, setQuery] = useState(
-    location.postcode === "GPS" ? location.city : `${location.postcode} ${location.city}`,
+    location.postcode === "GPS" ? location.city : `${location.postcode} ${location.city}`.trim(),
   );
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
+
   const findLocation = async () => {
     if (query.trim().length < 2) {
       setError("Enter at least two characters.");
@@ -26,45 +36,13 @@ export function LocationControls({
     setLoading(true);
     setError("");
     try {
-      const endpoint = new URL("https://api.pdok.nl/bzk/locatieserver/search/v3_1/free");
-      endpoint.searchParams.set("q", query.trim());
-      endpoint.searchParams.set("rows", "1");
-      endpoint.searchParams.set(
-        "fq",
-        `type:${/^\d/.test(query.trim()) ? "postcode" : "woonplaats"}`,
-      );
-      const response = await fetch(endpoint);
-      if (!response.ok) throw new Error("Location search failed");
-      const data = (await response.json()) as {
-        response?: {
-          docs?: Array<{
-            woonplaatsnaam?: string;
-            gemeentenaam?: string;
-            postcode?: string;
-            weergavenaam?: string;
-            centroide_ll?: string;
-          }>;
-        };
-      };
-      const result = data.response?.docs?.[0];
-      const coordinates = result?.centroide_ll?.match(/POINT\(([-\d.]+)\s+([-\d.]+)\)/);
-      if (!result || !coordinates) {
-        setError("No city or postcode found.");
+      const place = await searchDutchPlace(query);
+      if (!place) {
+        setError("No Dutch city or postcode found.");
         return;
       }
-      const city =
-        result.woonplaatsnaam ||
-        result.gemeentenaam ||
-        result.weergavenaam?.split(",")[0] ||
-        query.trim();
-      onChange({
-        city,
-        postcode: result.postcode || query.trim().toUpperCase(),
-        radius: location.radius,
-        lon: Number(coordinates[1]),
-        lat: Number(coordinates[2]),
-      });
-      setQuery(`${result.postcode ? `${result.postcode} ` : ""}${city}`);
+      onChange({ ...place, radius: location.radius });
+      setQuery(`${place.postcode ? `${place.postcode} ` : ""}${place.city}`);
       onDone?.();
     } catch {
       setError("Could not find the location. Try again.");
@@ -72,6 +50,7 @@ export function LocationControls({
       setLoading(false);
     }
   };
+
   const useCurrentLocation = () => {
     setError("");
     if (!navigator.geolocation) {
@@ -80,21 +59,25 @@ export function LocationControls({
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const coordinates = { lat: coords.latitude, lon: coords.longitude };
-        const nearest = locations.reduce((best, candidate) =>
-          distanceBetween(coordinates, candidate) < distanceBetween(coordinates, best)
-            ? candidate
-            : best,
-        );
-        onChange({
-          city: nearest.city,
-          postcode: "GPS",
-          radius: location.radius,
-          lat: coordinates.lat,
-          lon: coordinates.lon,
-        });
-        setQuery(`Current location · ${nearest.city}`);
+      async ({ coords }) => {
+        const lat = coords.latitude;
+        const lon = coords.longitude;
+        // Ask PDOK for the real town name; if that fails, use the nearest known city
+        let city: string | null = null;
+        try {
+          city = await cityAt(lat, lon);
+        } catch {
+          city = null;
+        }
+        if (!city) {
+          city = locations.reduce((best, candidate) =>
+            distanceBetween({ lat, lon }, candidate) < distanceBetween({ lat, lon }, best)
+              ? candidate
+              : best,
+          ).city;
+        }
+        onChange({ city, postcode: "GPS", radius: location.radius, lat, lon });
+        setQuery(`Current location · ${city}`);
         setLocating(false);
         onDone?.();
       },
@@ -109,10 +92,11 @@ export function LocationControls({
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 120000 },
     );
   };
+
   return (
     <div className="location-controls">
-      <label>
-        City or postcode
+      <div className="location-field">
+        <label htmlFor={`${id}-place`}>City or postcode</label>
         <form
           className="location-search-field"
           onSubmit={(event) => {
@@ -122,17 +106,24 @@ export function LocationControls({
         >
           <Icon name="search" size={18} />
           <input
+            id={`${id}-place`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="e.g. 1000 or City 1"
-            aria-label="Enter a city or postcode"
+            placeholder="e.g. Utrecht or 3511"
+            autoComplete="postal-code"
+            aria-describedby={error ? `${id}-error` : undefined}
           />
           <button type="submit" disabled={loading}>
             {loading ? "Searching…" : "Search"}
           </button>
         </form>
-        {error && <small className="location-error">{error}</small>}
-      </label>
+        {error && (
+          <small className="location-error" id={`${id}-error`} role="alert">
+            {error}
+          </small>
+        )}
+      </div>
+
       <button
         type="button"
         className="current-location-button"
@@ -142,19 +133,33 @@ export function LocationControls({
         <Icon name="pin" size={18} />
         {locating ? "Finding current location…" : "Use my current location"}
       </button>
-      <label>
-        Maximum distance
-        <select
+
+      <div className="location-field">
+        <div className="radius-label">
+          <label htmlFor={`${id}-radius`}>Maximum distance</label>
+          <output htmlFor={`${id}-radius`}>{location.radius} km</output>
+        </div>
+        <input
+          id={`${id}-radius`}
+          className="radius-slider"
+          type="range"
+          min={RADIUS_MIN}
+          max={RADIUS_MAX}
+          step={RADIUS_STEP}
           value={location.radius}
+          aria-valuetext={`${location.radius} kilometres`}
           onChange={(event) => onChange({ ...location, radius: Number(event.target.value) })}
-        >
-          {[5, 10, 25, 50, 100].map((radius) => (
-            <option value={radius} key={radius}>
-              {radius} km
-            </option>
-          ))}
-        </select>
-      </label>
+          style={{
+            // Fills the track up to the thumb (see .radius-slider in header.css)
+            ["--fill" as string]: `${((location.radius - RADIUS_MIN) / (RADIUS_MAX - RADIUS_MIN)) * 100}%`,
+          }}
+        />
+        <div className="range-label" aria-hidden="true">
+          <span>{RADIUS_MIN} km</span>
+          <span>{RADIUS_MAX} km</span>
+        </div>
+      </div>
+
       <div className="radius-preview">
         <span>
           <Icon name="pin" size={18} />

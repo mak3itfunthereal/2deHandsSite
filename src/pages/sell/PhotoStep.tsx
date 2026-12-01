@@ -23,6 +23,11 @@ export function PhotoStep({
   error?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  // Phones and tablets (touch screen) get an extra "Take a photo" button
+  const [isTouchDevice] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
+  );
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -92,6 +97,28 @@ export function PhotoStep({
           e.target.value = ""; // allow picking the same file again
         }}
       />
+      {/* capture="environment" opens the back camera on smartphones (task 496) */}
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {isTouchDevice && spaceLeft > 0 && (
+        <button
+          type="button"
+          className="primary take-photo-btn"
+          onClick={() => cameraRef.current?.click()}
+        >
+          <Icon name="camera" size={20} /> Take a photo
+        </button>
+      )}
 
       <div
         className={`upload-zone${dragging ? " dragging" : ""}${spaceLeft === 0 ? " full" : ""}`}
@@ -120,7 +147,13 @@ export function PhotoStep({
         <span>
           <Icon name="camera" size={32} />
         </span>
-        <h3>{spaceLeft > 0 ? "Click or drag photos here" : "Maximum number of photos reached"}</h3>
+        <h3>
+          {spaceLeft === 0
+            ? "Maximum number of photos reached"
+            : isTouchDevice
+              ? "Tap to choose photos"
+              : "Click or drag photos here"}
+        </h3>
         <p>
           JPG, PNG or WebP · {photos.length} / {MAX_PHOTOS} photos
         </p>

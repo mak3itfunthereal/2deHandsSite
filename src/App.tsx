@@ -32,6 +32,8 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const PasswordRecoveryPage = lazy(() => import("./pages/PasswordRecoveryPage"));
 import { loadFavorites, saveFavorites } from "./api/favorites";
+import { cityAt } from "./api/location";
+import { RADIUS_DEFAULT } from "./utils/location";
 
 function loadStoredFavorites(): Set<number> {
   return new Set(loadFavorites());
@@ -338,20 +340,23 @@ export default function App() {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
+      async ({ coords }) => {
         const coordinates = { lat: coords.latitude, lon: coords.longitude };
         const nearest = locations.reduce((best, candidate) =>
           distanceBetween(coordinates, candidate) < distanceBetween(coordinates, best)
             ? candidate
             : best,
         );
+        // Use the real town name from PDOK; fall back to the nearest known city
+        const city = (await cityAt(coordinates.lat, coordinates.lon).catch(() => null)) || nearest.city;
         setLocation({
-          ...nearest,
+          city,
+          postcode: "GPS",
           lat: coordinates.lat,
           lon: coordinates.lon,
-          radius: 25,
+          radius: RADIUS_DEFAULT,
         });
-        setNotice(`Location found. You will now see listings within 25 km of ${nearest.city}.`);
+        setNotice(`Location found. You will now see listings within ${RADIUS_DEFAULT} km of ${city}.`);
       },
       () => {
         setNotice("No location access. Choose your city manually using the location button.");
@@ -570,6 +575,7 @@ export default function App() {
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
           draftId={draftToResume}
+          products={productsList}
           key={draftToResume ?? "new"}
         />
       );
