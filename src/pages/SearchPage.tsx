@@ -270,6 +270,9 @@ export default function SearchPage({
         return true;
       })
       .sort((a, b) => {
+        if (sort === "Most relevant") {
+          return (b.top || b.isBoosted ? 1 : 0) - (a.top || a.isBoosted ? 1 : 0);
+        }
         if (sort === "Nearest") return a.calculatedDistance - b.calculatedDistance;
         const priceA = a.priceAmount ?? (Number(a.price.replace(/[^\d]/g, "")) || 0);
         const priceB = b.priceAmount ?? (Number(b.price.replace(/[^\d]/g, "")) || 0);

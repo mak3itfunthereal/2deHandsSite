@@ -128,7 +128,9 @@ export const api = {
     if (params?.maxPrice != null) {
       list = list.filter((p) => (p.priceAmount ?? 0) <= params.maxPrice!);
     }
-    return list;
+    return [...list].sort(
+      (a, b) => (b.top || b.isBoosted ? 1 : 0) - (a.top || a.isBoosted ? 1 : 0),
+    );
   },
 
   async getProductById(id: number | string): Promise<Product | undefined> {
@@ -259,6 +261,28 @@ export const api = {
     const target = current.find((p) => p.id === Number(id));
     if (!target) return undefined;
     const updated = { ...target, adStatus: status };
+    saveLocalProducts(current.map((p) => (p.id === updated.id ? updated : p)));
+    return updated;
+  },
+
+  async boostProduct(id: number | string, boosted = true): Promise<Product | undefined> {
+    try {
+      const updatedRemote = await rawApiClient.boostProduct(id, boosted);
+      if (updatedRemote) {
+        const populated = populateProductImages(updatedRemote);
+        const current = getLocalProducts();
+        saveLocalProducts(current.map((p) => (p.id === populated.id ? populated : p)));
+        return populated;
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn(`Backend API boostProduct(${id}) failed, updating local state:`, err);
+    }
+
+    const current = getLocalProducts();
+    const target = current.find((p) => p.id === Number(id));
+    if (!target) return undefined;
+    const updated = { ...target, top: boosted, isBoosted: boosted };
     saveLocalProducts(current.map((p) => (p.id === updated.id ? updated : p)));
     return updated;
   },

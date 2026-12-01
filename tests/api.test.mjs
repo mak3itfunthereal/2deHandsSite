@@ -89,3 +89,23 @@ test("createApiClient supports markAsSold, updateProductStatus, and softDeletePr
   assert.equal(calls[2].url, "http://localhost:3000/api/products/5/soft-delete");
   assert.equal(calls[2].method, "PATCH");
 });
+
+test("createApiClient supports boostProduct and priority sort query parameter", async () => {
+  const calls = [];
+  const client = createApiClient("http://localhost:3000/api", async (url, options) => {
+    calls.push({ url: String(url), method: options.method, body: options.body });
+    return {
+      ok: true,
+      text: async () => JSON.stringify({ id: 5, top: true, isBoosted: true }),
+    };
+  });
+
+  await client.boostProduct(5, true);
+  assert.equal(calls[0].url, "http://localhost:3000/api/products/5/boost");
+  assert.equal(calls[0].method, "PATCH");
+  assert.deepEqual(JSON.parse(calls[0].body), { boosted: true });
+
+  await client.getProducts({ query: "bike", sort: "price_asc" });
+  assert.ok(calls[1].url.includes("q=bike"));
+  assert.ok(calls[1].url.includes("sort=price_asc"));
+});

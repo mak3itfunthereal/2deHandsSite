@@ -117,7 +117,7 @@ test.describe("Main User Flows", () => {
 
     // Step 1: Upload real PNG photo to server -> compresses and generates thumbnail preview
     const pngBuffer = createSamplePngBuffer(32, 32);
-    const fileInput = page.locator('input[type="file"]');
+    const fileInput = page.locator('input[type="file"]').first();
     await fileInput.setInputFiles({
       name: "gazelle-bike.png",
       mimeType: "image/png",

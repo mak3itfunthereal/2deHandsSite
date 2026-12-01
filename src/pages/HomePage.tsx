@@ -39,7 +39,9 @@ export default function HomePage({
           .includes(normalizedQuery);
       const matchesCategory = !activeCategory || product.category === activeCategory;
       return matchesQuery && matchesCategory;
-    });
+    }).sort(
+      (a, b) => (b.top || b.isBoosted ? 1 : 0) - (a.top || a.isBoosted ? 1 : 0),
+    );
   }, [activeCategory, query, products]);
 
   const showResults = () => {

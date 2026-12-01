@@ -62,6 +62,7 @@ export type Product = {
   thumbnails?: string[];
   description?: string;
   top?: boolean;
+  isBoosted?: boolean;
   lat: number;
   lon: number;
   sellerName?: string;

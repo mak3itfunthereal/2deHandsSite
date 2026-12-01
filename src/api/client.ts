@@ -24,6 +24,7 @@ export type ProductFilterParams = {
   minPrice?: number;
   maxPrice?: number;
   state?: string;
+  sort?: string;
 };
 
 export function createApiClient(
@@ -151,6 +152,7 @@ export function createApiClient(
       if (params?.minPrice != null) search.set("minPrice", String(params.minPrice));
       if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice));
       if (params?.state) search.set("state", params.state);
+      if (params?.sort) search.set("sort", params.sort);
       const queryStr = search.toString();
       return request<Product[]>(`products${queryStr ? `?${queryStr}` : ""}`, { method: "GET" });
     },
@@ -184,6 +186,12 @@ export function createApiClient(
 
     markAsSold: (id: number | string) =>
       request<Product>(`products/${id}/sold`, { method: "PATCH" }),
+
+    boostProduct: (id: number | string, boosted = true) =>
+      request<Product>(`products/${id}/boost`, {
+        method: "PATCH",
+        body: JSON.stringify({ boosted }),
+      }),
 
     updateProductStatus: (
       id: number | string,

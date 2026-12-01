@@ -46,7 +46,7 @@ export function ListingsSection({
                 <img
                   alt={product.title}
                   loading="lazy"
-                  src={product.image}
+                  src={product.thumbnail || product.image}
                   onError={(e) => {
                     e.currentTarget.src = GRAY_IMAGE;
                   }}
