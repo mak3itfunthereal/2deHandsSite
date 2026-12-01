@@ -573,6 +573,7 @@ export default function App() {
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
           draftId={draftToResume}
+          products={productsList}
           key={draftToResume ?? "new"}
         />
       );
