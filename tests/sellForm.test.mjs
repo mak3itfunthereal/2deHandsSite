@@ -63,3 +63,22 @@ test("firstInvalidStep finds the first step to fix", () => {
   assert.equal(firstInvalidStep({ ...filled, price: "" }), 3);
   assert.equal(firstInvalidStep(filled), null);
 });
+
+test("priceAdvice uses the middle prices of the same category", async () => {
+  const { priceAdvice } = await import("../src/utils/sellForm.ts");
+  const listings = [
+    { category: "Bikes", priceAmount: 50 },
+    { category: "Bikes", priceAmount: 100 },
+    { category: "Bikes", priceAmount: 150 },
+    { category: "Bikes", priceAmount: 200 },
+    { category: "Bikes", priceAmount: 5000 },
+    { category: "Books", priceAmount: 5 },
+  ];
+  assert.deepEqual(priceAdvice(listings, "Bikes"), { low: 100, high: 200, count: 5 });
+});
+
+test("priceAdvice needs at least 2 similar listings", async () => {
+  const { priceAdvice } = await import("../src/utils/sellForm.ts");
+  assert.equal(priceAdvice([{ category: "Books", priceAmount: 5 }], "Books"), null);
+  assert.equal(priceAdvice([], ""), null);
+});

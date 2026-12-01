@@ -1,5 +1,6 @@
 import type { LocationPreference, UserProfile } from "../types";
 import { defaultUser, locations } from "./mockData";
+import { clampRadius } from "./location";
 
 export function userInitials(user: UserProfile) {
   return `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
@@ -18,10 +19,13 @@ export function loadStoredUser() {
   }
 }
 
-export function loadStoredLocation() {
+export function loadStoredLocation(): LocationPreference {
   try {
     const stored = window.localStorage.getItem("bidzaar-location");
-    return stored ? (JSON.parse(stored) as LocationPreference) : locations[0];
+    if (!stored) return locations[0];
+    const parsed = JSON.parse(stored) as LocationPreference;
+    // Older versions allowed 100 km; the slider now goes from 5 to 50 km
+    return { ...parsed, radius: clampRadius(parsed.radius) };
   } catch {
     return locations[0];
   }
