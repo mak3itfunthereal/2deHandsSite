@@ -45,12 +45,20 @@ export type UserProfile = {
 };
 
 export type Review = {
-  id: string;
-  sellerName: string;
+  id: number;
+  orderId: number;
+  sellerId: number;
   rating: number;
-  comment: string;
+  comment: string | null;
   reviewerName: string;
   createdAt: string;
+};
+
+export type SellerReviews = {
+  sellerId: number;
+  average: number;
+  count: number;
+  reviews: Review[];
 };
 
 export type ConsentPreferences = {
@@ -68,6 +76,7 @@ export type LocationPreference = {
 
 export type Product = {
   id: number;
+  sellerId?: number;
   title: string;
   price: string;
   priceAmount?: number;

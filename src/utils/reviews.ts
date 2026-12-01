@@ -1,30 +1,35 @@
-import type { Review } from "../types";
+import type { Review, SellerReviews } from "../types";
 
-const REVIEWS_KEY = "bidzaar-reviews";
+type ApiRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
 
-export function loadReviews(): Review[] {
-  try {
-    const stored = window.localStorage.getItem(REVIEWS_KEY);
-    if (stored) return JSON.parse(stored) as Review[];
-  } catch {
-    // Keep the marketplace usable when local storage is unavailable.
-  }
-  return [];
+export function createReviewApi(request: ApiRequest) {
+  return {
+    getSellerReviews: (sellerId: number) =>
+      request<SellerReviews>(`reviews/sellers/${sellerId}`, { method: "GET" }),
+
+    submitReview: (orderId: number, rating: number, comment: string) =>
+      request<Review>("reviews", {
+        method: "POST",
+        body: JSON.stringify({ orderId, rating, comment }),
+      }),
+  };
 }
 
-export function saveReviews(reviews: Review[]) {
-  try {
-    window.localStorage.setItem(REVIEWS_KEY, JSON.stringify(reviews));
-  } catch {
-    // The review remains visible for the current session.
-  }
+export function getReviewSummary(reviews: SellerReviews | null | undefined) {
+  return { average: reviews?.average ?? 0, count: reviews?.count ?? 0 };
 }
 
-export function getReviewSummary(sellerName: string, reviews: Review[]) {
-  const sellerReviews = reviews.filter((review) => review.sellerName === sellerName);
-  const existingCount = 15;
-  const existingTotal = 4.9 * existingCount;
-  const submittedTotal = sellerReviews.reduce((total, review) => total + review.rating, 0);
-  const count = existingCount + sellerReviews.length;
-  return { average: (existingTotal + submittedTotal) / count, count };
+export function reviewErrorMessage(error: unknown) {
+  const responseBody = (error as { responseBody?: unknown } | null)?.responseBody;
+  if (typeof responseBody === "string") {
+    try {
+      const body = JSON.parse(responseBody) as { message?: unknown; errors?: Record<string, unknown> };
+      if (typeof body.message === "string") return body.message;
+      if (body.errors) return "Choose 1 to 5 stars and keep the review short.";
+    } catch {
+      // Fall through to the generic message.
+    }
+  }
+  if ((error as { status?: unknown } | null)?.status === 401) return "Log in to review the seller.";
+  return "The review could not be saved. Please try again.";
 }

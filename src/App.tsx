@@ -7,7 +7,6 @@ import type {
   LocationPreference,
   Page,
   Product,
-  Review,
   UserProfile,
 } from "./types";
 import {
@@ -35,7 +34,6 @@ import PasswordRecoveryPage from "./pages/PasswordRecoveryPage";
 import { loadFavorites, saveFavorites } from "./api/favorites";
 import { cityAt } from "./api/location";
 import { RADIUS_DEFAULT } from "./utils/location";
-import { loadReviews, saveReviews } from "./utils/reviews";
 
 function loadStoredFavorites(): Set<number> {
   return new Set(loadFavorites());
@@ -131,7 +129,6 @@ export default function App() {
   });
   const [location, setLocation] = useState<LocationPreference>(loadStoredLocation);
   const [favorites, setFavorites] = useState<Set<number>>(loadStoredFavorites);
-  const [reviews, setReviews] = useState<Review[]>(loadReviews);
   const [notice, setNotice] = useState("");
   // Draft the seller wants to continue (set from My listings > Drafts)
   const [draftToResume, setDraftToResume] = useState<string | null>(null);
@@ -319,10 +316,6 @@ export default function App() {
   }, [favorites]);
 
   useEffect(() => {
-    saveReviews(reviews);
-  }, [reviews]);
-
-  useEffect(() => {
     window.scrollTo(0, 0);
   }, [page, selectedProductId]);
 
@@ -430,11 +423,7 @@ export default function App() {
     setNotice("Order placed! Your purchase is protected by Buyer Protection.");
   };
 
-  const handleSubmitReview = (review: Omit<Review, "id" | "createdAt">) => {
-    setReviews((previous) => [
-      ...previous,
-      { ...review, id: `review-${Date.now()}`, createdAt: "Just now" },
-    ]);
+  const handleSubmitReview = () => {
     setNotice("Thank you for reviewing the seller.");
   };
 
@@ -578,7 +567,6 @@ export default function App() {
           onSelectProduct={handleSelectProduct}
           onBuyProduct={handleBuyProduct}
           onAddBid={handleAddBid}
-          reviews={reviews}
           onSubmitReview={handleSubmitReview}
         />
       );
@@ -670,7 +658,6 @@ export default function App() {
           location={location}
           products={productsList}
           onSelectProduct={handleSelectProduct}
-          reviews={reviews}
         />
       );
     return (
@@ -700,7 +687,6 @@ export default function App() {
     selectedCategory,
     activeConversationId,
     draftToResume,
-    reviews,
   ]);
 
   // Forget the draft when the seller leaves the sell page

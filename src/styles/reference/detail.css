@@ -354,6 +354,10 @@
 .review-modal p {
   line-height: 1.5;
 }
+.review-modal .review-error {
+  margin-top: 12px;
+  color: #b42318;
+}
 .review-stars {
   display: flex;
   justify-content: center;

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Page, Product, Review } from "../types";
+import type { Page, Product } from "../types";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
-import { getReviewSummary } from "../utils/reviews";
+import { getReviewSummary, reviewErrorMessage } from "../utils/reviews";
+import { reviewApi, useSellerReviews } from "../hooks/useSellerReviews";
 
 export default function DetailPage({
   setPage,
@@ -15,8 +16,8 @@ export default function DetailPage({
   onSelectProduct,
   onBuyProduct,
   onAddBid,
-  reviews = [],
   onSubmitReview,
+  reviewOrderId,
 }: {
   setPage: (p: Page) => void;
   productId?: number | null;
@@ -30,8 +31,9 @@ export default function DetailPage({
     productId: number,
     bid: { id: string; bidderName: string; amount: number; time: string },
   ) => void;
-  reviews?: Review[];
-  onSubmitReview?: (review: Omit<Review, "id" | "createdAt">) => void;
+  onSubmitReview?: () => void;
+  /** Order that the logged-in buyer placed for this product; needed to save a review. */
+  reviewOrderId?: number;
 }) {
   const product = useMemo(() => {
     if (productId != null) {
@@ -59,6 +61,8 @@ export default function DetailPage({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
 
   const highestBid = useMemo(() => {
     if (!product?.bids || product.bids.length === 0) return 0;
@@ -70,7 +74,8 @@ export default function DetailPage({
   const buyerProtectionCost = 0.99;
   const totalAmount = (itemPrice + shippingCost + buyerProtectionCost).toFixed(2);
   const sellerName = product?.sellerName || "Seller 1";
-  const reviewSummary = getReviewSummary(sellerName, reviews);
+  const sellerReviews = useSellerReviews(product?.sellerId);
+  const reviewSummary = getReviewSummary(sellerReviews.reviews);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -140,14 +145,24 @@ export default function DetailPage({
     setReviewOpen(true);
   };
 
-  const handleSubmitReview = () => {
-    if (!product || !reviewRating || !reviewComment.trim() || !onSubmitReview) return;
-    onSubmitReview({
-      sellerName,
-      rating: reviewRating,
-      comment: reviewComment.trim(),
-      reviewerName: "You",
-    });
+  const handleSubmitReview = async () => {
+    if (!product || !reviewRating || !reviewComment.trim() || reviewSaving) return;
+    if (reviewOrderId == null) {
+      setReviewError("This purchase has no order number yet, so the review cannot be saved.");
+      return;
+    }
+    setReviewSaving(true);
+    setReviewError("");
+    try {
+      await reviewApi.submitReview(reviewOrderId, reviewRating, reviewComment.trim());
+    } catch (error) {
+      setReviewError(reviewErrorMessage(error));
+      return;
+    } finally {
+      setReviewSaving(false);
+    }
+    sellerReviews.reload();
+    onSubmitReview?.();
     setReviewOpen(false);
     setReviewRating(0);
     setReviewComment("");
@@ -707,10 +722,15 @@ export default function DetailPage({
                 maxLength={300}
               />
             </label>
+            {reviewError && (
+              <p className="review-error" role="alert">
+                {reviewError}
+              </p>
+            )}
             <button
               className="primary"
               type="button"
-              disabled={!reviewRating || !reviewComment.trim()}
+              disabled={!reviewRating || !reviewComment.trim() || reviewSaving}
               onClick={handleSubmitReview}
             >
               Submit review
