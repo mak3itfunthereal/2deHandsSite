@@ -27,7 +27,7 @@ export default function DetailPage({
   onAddBid?: (
     productId: number,
     bid: { id: string; bidderName: string; amount: number; time: string },
-  ) => void;
+  ) => Promise<void> | void;
 }) {
   const product = useMemo(() => {
     if (productId != null) {
@@ -55,10 +55,19 @@ export default function DetailPage({
 
   const highestBid = useMemo(() => {
     if (!product?.bids || product.bids.length === 0) return 0;
-    return Math.max(...product.bids.map((b) => b.amount));
+    const validBids = product.bids.filter(
+      (b) => b.status !== "rejected" && b.status !== "declined" && b.status !== "retracted",
+    );
+    if (validBids.length === 0) return 0;
+    return Math.max(...validBids.map((b) => b.amount));
   }, [product?.bids]);
 
-  const itemPrice = product?.priceAmount || 100;
+  const acceptedBidAmount = useMemo(() => {
+    const accepted = product?.bids?.find((b) => b.status === "accepted");
+    return accepted?.amount;
+  }, [product?.bids]);
+
+  const itemPrice = acceptedBidAmount || product?.priceAmount || 100;
   const shippingCost = deliveryMethod === "shipping" ? 4.95 : 0;
   const buyerProtectionCost = 0.99;
   const totalAmount = (itemPrice + shippingCost + buyerProtectionCost).toFixed(2);
@@ -101,12 +110,13 @@ export default function DetailPage({
     setPage("chat");
   };
 
-  const handleSendOffer = () => {
+  const handleSendOffer = async () => {
     if (!product) return;
     const bidVal = Number(offerAmount) || 0;
     const msg = `I offer €${offerAmount}.${offerMessage ? ` ${offerMessage}` : ""}`;
+    setOffer(false);
     if (onAddBid && bidVal > 0) {
-      onAddBid(product.id, {
+      await onAddBid(product.id, {
         id: `bid-${Date.now()}`,
         bidderName: "You",
         amount: bidVal,
@@ -115,9 +125,9 @@ export default function DetailPage({
     }
     if (onStartChat) {
       onStartChat(product, msg);
+    } else {
+      setPage("chat");
     }
-    setOffer(false);
-    setPage("chat");
   };
 
   const handleCheckoutConfirm = () => {

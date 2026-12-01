@@ -203,13 +203,17 @@ export function createApiClient(
       }),
 
     addBid: (productId: number | string, amount: number, bidderName?: string) =>
-      request<{ id: string; bidderName: string; amount: number; time: string; status?: string }>(
-        `products/${productId}/bids`,
-        {
-          method: "POST",
-          body: JSON.stringify({ amount, bidderName }),
-        },
-      ),
+      request<{
+        id: string;
+        bidderName: string;
+        amount: number;
+        time: string;
+        status?: string;
+        outbidNotificationSent?: boolean;
+      }>(`products/${productId}/bids`, {
+        method: "POST",
+        body: JSON.stringify({ amount, bidderName }),
+      }),
 
     // Media / Photo Upload API
     uploadImages: (files: File[]) => {
@@ -229,10 +233,29 @@ export function createApiClient(
     getConversationById: (id: string) =>
       request<Conversation>(`conversations/${id}`, { method: "GET" }),
 
-    sendMessage: (conversationId: string, message: { text: string; sender?: "me" | "them" }) =>
+    startConversation: (listingId: number, initialMessage?: string, offerAmount?: number) =>
+      request<Conversation>("conversations", {
+        method: "POST",
+        body: JSON.stringify({ listingId, initialMessage, offerAmount }),
+      }),
+
+    sendMessage: (
+      conversationId: string,
+      message: { text: string; sender?: "me" | "them"; offerAmount?: number },
+    ) =>
       request<Conversation>(`conversations/${conversationId}/messages`, {
         method: "POST",
         body: JSON.stringify(message),
+      }),
+
+    updateOfferStatus: (
+      conversationId: string,
+      status: "accepted" | "rejected",
+      amount?: number,
+    ) =>
+      request<Conversation>(`conversations/${conversationId}/offer`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, amount }),
       }),
 
     // User / Account API

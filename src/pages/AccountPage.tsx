@@ -26,7 +26,11 @@ export default function AccountPage({
   const [priceAlerts, setPriceAlerts] = useState(true);
 
   const favoritedProducts = products.filter((p) => favorites.has(p.id));
-  const myAds = products.filter((p) => p.isUserAd || p.id === 1);
+  const myAds = products.filter((p) =>
+    account?.id != null
+      ? p.sellerId === account.id || p.isUserAd
+      : p.isUserAd || p.id === 1,
+  );
 
   return (
     <main className="shell account-page">

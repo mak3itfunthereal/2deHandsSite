@@ -296,18 +296,24 @@ export const api = {
     }
   },
 
-  // CONVERSATIONS
+  // CONVERSATIONS & REAL-TIME CHAT / OFFERS
   async getConversations(): Promise<Conversation[]> {
-    if (API_BASE_URL) {
-      try {
-        const remote = await rawApiClient.getConversations();
-        if (remote && Array.isArray(remote) && remote.length > 0) {
-          return remote;
-        }
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API getConversations failed, using local conversations:", err);
+    try {
+      const remote = await rawApiClient.getConversations();
+      if (remote && Array.isArray(remote)) {
+        const mapped = remote.map((c) => ({
+          ...c,
+          productImage:
+            !c.productImage || c.productImage.startsWith("data:")
+              ? getProductApiImage(c.productId ?? 1)
+              : c.productImage,
+        }));
+        if (mapped.length > 0) saveLocalConversations(mapped);
+        return mapped;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API getConversations failed, using local conversations:", err);
     }
     return getLocalConversations().map((c) => ({
       ...c,
@@ -322,14 +328,23 @@ export const api = {
     conversationId: string,
     text: string,
     sender: "me" | "them" = "me",
+    offerAmount?: number,
   ): Promise<Conversation | undefined> {
-    if (API_BASE_URL) {
-      try {
-        return await rawApiClient.sendMessage(conversationId, { text, sender });
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API sendMessage failed, using local store:", err);
+    try {
+      const updated = await rawApiClient.sendMessage(conversationId, {
+        text,
+        sender,
+        offerAmount,
+      });
+      if (updated) {
+        const list = getLocalConversations();
+        saveLocalConversations(list.map((c) => (c.id === updated.id ? updated : c)));
+        return updated;
       }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      if (err instanceof ApiError && err.status === 400) throw err;
+      console.warn("Backend API sendMessage failed, using local store:", err);
     }
 
     const conversations = getLocalConversations();
@@ -341,16 +356,32 @@ export const api = {
       sender,
       text,
       time: "Just now",
+      offerAmount,
     };
     target.messages.push(newMsg);
     target.msg = text;
     target.time = "Just now";
+    if (offerAmount && offerAmount > 0 && target.offerStatus !== "accepted") {
+      target.offerStatus = "pending";
+    }
 
     saveLocalConversations([...conversations]);
     return { ...target };
   },
 
   async startOrGetConversation(product: Product): Promise<Conversation> {
+    try {
+      const remote = await rawApiClient.startConversation(product.id);
+      if (remote) {
+        const current = getLocalConversations();
+        saveLocalConversations([remote, ...current.filter((c) => c.id !== remote.id)]);
+        return remote;
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API startConversation failed, falling back locally:", err);
+    }
+
     const conversations = getLocalConversations();
     let existing = conversations.find((c) => c.productId === product.id);
     if (!existing) {
@@ -366,6 +397,7 @@ export const api = {
         msg: `Interested in ${product.title}`,
         time: "Just now",
         unread: 0,
+        offerStatus: "none",
         messages: [
           {
             id: `msg-welcome-${Date.now()}`,
@@ -379,6 +411,54 @@ export const api = {
       saveLocalConversations(conversations);
     }
     return existing;
+  },
+
+  async updateOfferStatus(
+    conversationId: string,
+    status: "accepted" | "rejected",
+    amount?: number,
+  ): Promise<Conversation | undefined> {
+    try {
+      const updated = await rawApiClient.updateOfferStatus(conversationId, status, amount);
+      if (updated) {
+        const current = getLocalConversations();
+        saveLocalConversations(current.map((c) => (c.id === updated.id ? updated : c)));
+        return updated;
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      if (err instanceof ApiError && err.status === 400) throw err;
+      console.warn("Backend API updateOfferStatus failed, updating local state:", err);
+    }
+
+    const conversations = getLocalConversations();
+    const target = conversations.find((c) => c.id === conversationId);
+    if (!target) return undefined;
+
+    if (status === "accepted") {
+      const offerMsg = [...target.messages].reverse().find((m) => m.offerAmount && m.offerAmount > 0);
+      const lockedAmount = amount ?? offerMsg?.offerAmount ?? 0;
+      target.acceptedPrice = lockedAmount;
+      target.offerStatus = "accepted";
+      target.messages.push({
+        id: `msg-${Date.now()}`,
+        sender: "me",
+        text: `Agreed! I accept your offer of €${lockedAmount}. You can now check out safely with Buyer Protection.`,
+        time: "Just now",
+        offerAmount: lockedAmount,
+      });
+    } else {
+      target.offerStatus = "rejected";
+      target.messages.push({
+        id: `msg-${Date.now()}`,
+        sender: "me",
+        text: "Thanks for your offer, however I have declined it for now.",
+        time: "Just now",
+      });
+    }
+
+    saveLocalConversations([...conversations]);
+    return { ...target };
   },
 
   // USER PROFILE

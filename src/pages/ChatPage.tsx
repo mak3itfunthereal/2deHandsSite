@@ -10,6 +10,8 @@ export default function ChatPage({
   onSelectConversation,
   onSendMessage,
   onSelectProduct,
+  onAcceptOffer,
+  onRejectOffer,
 }: {
   setPage: (p: Page) => void;
   conversations?: Conversation[];
@@ -17,12 +19,15 @@ export default function ChatPage({
   onSelectConversation?: (id: string) => void;
   onSendMessage?: (convId: string, message: string) => void;
   onSelectProduct?: (productId: number) => void;
+  onAcceptOffer?: (convId: string, amount?: number) => Promise<void> | void;
+  onRejectOffer?: (convId: string, amount?: number) => Promise<void> | void;
 }) {
   const [selectedId, setSelectedId] = useState<string>(
     activeConversationId || (conversations[0]?.id ?? "conv-1"),
   );
   const [text, setText] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
+  const [offerBusy, setOfferBusy] = useState(false);
 
   const currentConv =
     conversations.find((c) => c.id === (activeConversationId || selectedId)) ||
@@ -41,6 +46,43 @@ export default function ChatPage({
       onSendMessage(currentConv.id, msgToSend);
     }
     setText("");
+  };
+
+  const latestOfferAmount = (() => {
+    if (!currentConv?.messages) return undefined;
+    for (let i = currentConv.messages.length - 1; i >= 0; i--) {
+      const m = currentConv.messages[i];
+      if (m.offerAmount && m.offerAmount > 0) return m.offerAmount;
+      const match = m.text.match(/I offer €\s*(\d+(?:[.,]\d{1,2})?)/i);
+      if (match) return Number(match[1].replace(",", "."));
+    }
+    return undefined;
+  })();
+
+  const handleAccept = async () => {
+    if (!currentConv || offerBusy) return;
+    if (onAcceptOffer) {
+      setOfferBusy(true);
+      try {
+        await onAcceptOffer(currentConv.id, latestOfferAmount);
+      } finally {
+        setOfferBusy(false);
+      }
+      return;
+    }
+    handleSend(
+      "Agreed! I accept your offer. You can now check out safely with Buyer Protection.",
+    );
+  };
+
+  const handleReject = async () => {
+    if (!currentConv || offerBusy || !onRejectOffer) return;
+    setOfferBusy(true);
+    try {
+      await onRejectOffer(currentConv.id, latestOfferAmount);
+    } finally {
+      setOfferBusy(false);
+    }
   };
 
   const filteredConversations = conversations.filter(
@@ -154,6 +196,27 @@ export default function ChatPage({
             </button>
           )}
 
+          {currentConv.offerStatus === "accepted" && currentConv.acceptedPrice != null && (
+            <div
+              className="agreed-price-banner"
+              role="status"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "10px 16px",
+                background: "rgba(34, 197, 94, 0.12)",
+                color: "#15803d",
+                fontWeight: 600,
+                fontSize: "14px",
+                borderBottom: "1px solid var(--line)",
+              }}
+            >
+              <Icon name="check" size={16} />
+              <span>Agreed price locked: € {currentConv.acceptedPrice}</span>
+            </div>
+          )}
+
           <div className="safety">
             <Icon name="shield" size={17} />
             Always pay safely with Bidzaar Buyer Protection. Never share bank details in chat.
@@ -172,30 +235,69 @@ export default function ChatPage({
           </div>
 
           <div className="quick-replies">
-            {currentConv.messages?.some((m) => m.text.includes("I offer €")) && (
-              <>
-                <button
-                  type="button"
+            {currentConv.isSeller &&
+              currentConv.offerStatus === "pending" &&
+              latestOfferAmount != null && (
+                <>
+                  <button
+                    type="button"
+                    disabled={offerBusy}
+                    style={{
+                      background: "rgba(34, 197, 94, 0.15)",
+                      color: "#16a34a",
+                      fontWeight: 600,
+                    }}
+                    onClick={() => void handleAccept()}
+                  >
+                    ✓ Accept offer (€{latestOfferAmount})
+                  </button>
+                  {onRejectOffer && (
+                    <button
+                      type="button"
+                      disabled={offerBusy}
+                      style={{
+                        background: "rgba(220, 38, 38, 0.1)",
+                        color: "#dc2626",
+                        fontWeight: 600,
+                      }}
+                      onClick={() => void handleReject()}
+                    >
+                      Decline offer
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setText("Thanks for your offer. My lowest price is € ")}
+                  >
+                    Send a counteroffer...
+                  </button>
+                </>
+              )}
+            {!currentConv.isSeller &&
+              currentConv.offerStatus === "pending" &&
+              latestOfferAmount != null && (
+                <span
                   style={{
-                    background: "rgba(34, 197, 94, 0.15)",
-                    color: "#16a34a",
+                    fontSize: "13px",
                     fontWeight: 600,
+                    color: "var(--muted)",
+                    padding: "6px 10px",
                   }}
-                  onClick={() =>
-                    handleSend(
-                      "Agreed! I accept your offer. You can now check out safely with Buyer Protection.",
-                    )
-                  }
                 >
-                  ✓ Accept offer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setText("Thanks for your offer. My lowest price is € ")}
-                >
-                  Send a counteroffer...
-                </button>
-              </>
+                  Offer €{latestOfferAmount} sent — waiting for seller response
+                </span>
+              )}
+            {currentConv.offerStatus === "rejected" && (
+              <span
+                style={{
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "#dc2626",
+                  padding: "6px 10px",
+                }}
+              >
+                Offer declined
+              </span>
             )}
             <button type="button" onClick={() => handleSend("Is this still available?")}>
               Is this still available?

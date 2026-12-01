@@ -183,38 +183,54 @@ test.describe("Main User Flows", () => {
 
   test("3. Bidding flow: user can place an offer and view highest bid", async ({ page }) => {
     await setupAuthStub(page, true);
-    await page.goto("/#/product/1");
-    await expect(page.locator(".detail-page h1")).toBeVisible();
 
-    // Click "Make an offer"
-    const offerButton = page.locator('button:has-text("Make an offer")');
-    await expect(offerButton).toBeVisible();
-    await offerButton.click();
+    const createRes = await page.request.post("/api/products", {
+      data: {
+        title: "Playwright Bidding Test Bike",
+        priceAmount: 150,
+        category: "Category 1",
+        state: "Good",
+      },
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const createdProduct = (await createRes.json()) as { id: number };
 
-    // Verify offer modal appears
-    const modal = page.locator(".modal");
-    await expect(modal).toBeVisible();
-    await expect(modal.locator(".eyebrow")).toContainText("Make an offer");
+    try {
+      await page.goto(`/#/product/${createdProduct.id}`);
+      await expect(page.locator(".detail-page h1")).toContainText("Playwright Bidding Test Bike");
 
-    // Set offer amount higher than existing bids
-    const offerInput = modal.locator('.offer-input input[type="number"]');
-    await offerInput.fill("199");
+      // Click "Make an offer"
+      const offerButton = page.locator('button:has-text("Make an offer")');
+      await expect(offerButton).toBeVisible();
+      await offerButton.click();
 
-    // Optional message
-    await modal.locator("textarea").fill("Ik kan de fiets vanavond ophalen.");
+      // Verify offer modal appears
+      const modal = page.locator(".modal");
+      await expect(modal).toBeVisible();
+      await expect(modal.locator(".eyebrow")).toContainText("Make an offer");
 
-    // Submit offer
-    await modal.locator('button.primary:has-text("Send offer via chat")').click();
+      // Set offer amount
+      const offerInput = modal.locator('.offer-input input[type="number"]');
+      await offerInput.fill("199");
 
-    // Modal closes and user is redirected to conversation
-    await expect(modal).not.toBeVisible();
-    await expect(page).toHaveURL(/#\/chat/);
-    await expect(page.locator(".bubble.mine").last()).toContainText("I offer €199");
+      // Optional message
+      await modal.locator("textarea").fill("Ik kan de fiets vanavond ophalen.");
 
-    // Return to product to verify bid is recorded in bids list
-    await page.goto("/#/product/1");
-    await expect(page.locator(".bids-card")).toContainText("€ 199");
-    await expect(page.locator(".highest-bid-badge")).toContainText("€199");
+      // Submit offer
+      await modal.locator('button.primary:has-text("Send offer via chat")').click();
+
+      // Modal closes and user is redirected to conversation
+      await expect(modal).not.toBeVisible();
+      await expect(page).toHaveURL(/#\/chat/);
+      await expect(page.locator(".bubble.mine").last()).toContainText("I offer €199");
+
+      // Return to product to verify bid is recorded in bids list
+      await page.goto(`/#/product/${createdProduct.id}`);
+      await expect(page.locator(".bids-card")).toContainText("€ 199");
+      await expect(page.locator(".highest-bid-badge")).toContainText("€199");
+    } finally {
+      await page.request.delete(`/api/products/${createdProduct.id}?permanent=true`);
+    }
   });
 
   test("4. Buy now flow: user can buy with Buyer Protection and complete purchase", async ({

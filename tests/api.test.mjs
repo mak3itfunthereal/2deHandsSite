@@ -109,3 +109,36 @@ test("createApiClient supports boostProduct and priority sort query parameter", 
   assert.ok(calls[1].url.includes("q=bike"));
   assert.ok(calls[1].url.includes("sort=price_asc"));
 });
+
+test("createApiClient supports conversation messages and offer status update endpoints", async () => {
+  const calls = [];
+  const client = createApiClient("http://localhost:3000/api", async (url, options) => {
+    calls.push({ url: String(url), method: options.method, body: options.body });
+    return {
+      ok: true,
+      text: async () =>
+        JSON.stringify({
+          id: "1",
+          acceptedPrice: 140,
+          offerStatus: "accepted",
+          messages: [{ id: "10", sender: "me", text: "I offer €140", time: "Just now", offerAmount: 140 }],
+        }),
+    };
+  });
+
+  await client.startConversation(1, "Is this still available?");
+  await client.sendMessage("1", { text: "I offer €140", sender: "me", offerAmount: 140 });
+  await client.updateOfferStatus("1", "accepted", 140);
+
+  assert.equal(calls[0].url, "http://localhost:3000/api/conversations");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(JSON.parse(calls[0].body).listingId, 1);
+
+  assert.equal(calls[1].url, "http://localhost:3000/api/conversations/1/messages");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(JSON.parse(calls[1].body).offerAmount, 140);
+
+  assert.equal(calls[2].url, "http://localhost:3000/api/conversations/1/offer");
+  assert.equal(calls[2].method, "PATCH");
+  assert.deepEqual(JSON.parse(calls[2].body), { status: "accepted", amount: 140 });
+});

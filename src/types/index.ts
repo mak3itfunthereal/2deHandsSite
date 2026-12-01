@@ -49,6 +49,7 @@ export type LocationPreference = {
 
 export type Product = {
   id: number;
+  sellerId?: number;
   title: string;
   price: string;
   priceAmount?: number;
@@ -85,7 +86,8 @@ export type Product = {
     bidderName: string;
     amount: number;
     time: string;
-    status?: "pending" | "accepted" | "declined";
+    status?: "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted";
+    outbidNotificationSent?: boolean;
   }>;
 };
 
@@ -94,6 +96,7 @@ export type ChatMessage = {
   sender: "me" | "them";
   text: string;
   time: string;
+  offerAmount?: number;
 };
 
 export type Conversation = {
@@ -107,5 +110,8 @@ export type Conversation = {
   msg: string;
   time: string;
   unread?: number;
+  isSeller?: boolean;
+  acceptedPrice?: number | null;
+  offerStatus?: "none" | "pending" | "accepted" | "rejected";
   messages: ChatMessage[];
 };
