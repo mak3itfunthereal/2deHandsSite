@@ -1,3 +1,4 @@
+import { isTopActive } from "../utils/boost";
 import type { Product } from "../types";
 import { Icon } from "./Icon";
 
@@ -26,7 +27,7 @@ export function ProductCard({
             e.currentTarget.src = FALLBACK_IMAGE;
           }}
         />
-        {item.top && <span className="top-tag">Featured listing</span>}
+        {isTopActive(item) && <span className="top-tag">Top</span>}
       </button>
       <button
         className={`heart-btn ${favorite ? "liked" : ""}`}
