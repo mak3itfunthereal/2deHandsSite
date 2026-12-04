@@ -157,7 +157,13 @@ export default function App() {
     rawApiClient.getCurrentAccount(session.token).then((current) => {
       if (!active) return;
       setAccount(current);
-      setUser({ firstName: current.username, lastName: "", email: current.email });
+      setUser({
+        firstName: current.username,
+        lastName: "",
+        email: current.email,
+        identityVerificationStatus: current.identityVerificationStatus,
+        identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+      });
       setAuthLoading(false);
     }).catch((err: unknown) => {
       if (!active) return;
@@ -417,6 +423,10 @@ export default function App() {
     setNotice("Order placed! Your purchase is protected by Buyer Protection.");
   };
 
+  const handleSubmitReview = () => {
+    setNotice("Thank you for reviewing the seller.");
+  };
+
   const handleAddBid = (
     productId: number,
     bid: { id: string; bidderName: string; amount: number; time: string },
@@ -508,7 +518,13 @@ export default function App() {
     const nextSession = await rawApiClient.login(email, password);
     const current = await rawApiClient.getCurrentAccount(nextSession.token);
     saveSession(nextSession);
-    setUser({ firstName: current.username, lastName: "", email: current.email });
+    setUser({
+      firstName: current.username,
+      lastName: "",
+      email: current.email,
+      identityVerificationStatus: current.identityVerificationStatus,
+      identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+    });
     setAccount(current);
     setAuthError("");
     setSession(nextSession);
@@ -551,6 +567,7 @@ export default function App() {
           onSelectProduct={handleSelectProduct}
           onBuyProduct={handleBuyProduct}
           onAddBid={handleAddBid}
+          onSubmitReview={handleSubmitReview}
         />
       );
     if (page === "chat")

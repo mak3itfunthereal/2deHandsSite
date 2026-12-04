@@ -142,6 +142,83 @@
   gap: 10px;
 }
 
+.identity-verification-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.identity-verification-panel h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.identity-verification-panel p,
+.identity-upload-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.identity-upload-label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.identity-upload-label input {
+  width: 100%;
+}
+
+.identity-upload-label input:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.identity-upload-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+
+.identity-upload-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.identity-file-name,
+.identity-upload-error,
+.identity-upload-success {
+  margin: 0;
+  font-size: 13px;
+}
+
+.identity-upload-error {
+  color: #b42318;
+}
+
+.identity-upload-success {
+  color: #16803c;
+}
+
+.identity-upload-notice {
+  max-width: 620px;
+}
+
+.identity-verification-status {
+  font-weight: 600;
+}
+
 .preference-list {
   display: flex;
   flex-direction: column;

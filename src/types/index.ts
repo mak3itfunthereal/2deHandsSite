@@ -19,6 +19,8 @@ export type Account = {
   isVerified: boolean;
   createdAt: string;
   role: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
 };
 
 export type AuthSession = {
@@ -26,12 +28,37 @@ export type AuthSession = {
   expiresAt: string;
 };
 
+export type IdentityVerificationStatus =
+  | "not_submitted"
+  | "pending"
+  | "verified"
+  | "rejected";
+
 export type UserProfile = {
   firstName: string;
   lastName: string;
   email: string;
   phone?: string;
   avatar?: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
+};
+
+export type Review = {
+  id: number;
+  orderId: number;
+  sellerId: number;
+  rating: number;
+  comment: string | null;
+  reviewerName: string;
+  createdAt: string;
+};
+
+export type SellerReviews = {
+  sellerId: number;
+  average: number;
+  count: number;
+  reviews: Review[];
 };
 
 export type ConsentPreferences = {
@@ -49,6 +76,7 @@ export type LocationPreference = {
 
 export type Product = {
   id: number;
+  sellerId?: number;
   title: string;
   price: string;
   priceAmount?: number;

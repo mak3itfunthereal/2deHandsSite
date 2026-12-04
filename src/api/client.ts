@@ -1,4 +1,11 @@
-import type { Account, AuthSession, Conversation, Product, UserProfile } from "../types";
+import type {
+  Account,
+  AuthSession,
+  Conversation,
+  IdentityVerificationStatus,
+  Product,
+  UserProfile,
+} from "../types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -24,6 +31,13 @@ export type ProductFilterParams = {
   maxPrice?: number;
   state?: string;
 };
+
+const IDENTITY_VERIFICATION_STATUSES: IdentityVerificationStatus[] = [
+  "not_submitted",
+  "pending",
+  "verified",
+  "rejected",
+];
 
 export function createApiClient(
   baseUrl: string,
@@ -106,7 +120,33 @@ export function createApiClient(
           typeof account.role !== "string") {
         throw new Error("API returned an invalid account.");
       }
-      return account;
+      if (account.identityVerificationStatus !== undefined &&
+          !IDENTITY_VERIFICATION_STATUSES.includes(account.identityVerificationStatus)) {
+        throw new Error("API returned an invalid identity verification status.");
+      }
+      if (account.identityDocumentUploadEnabled !== undefined &&
+          typeof account.identityDocumentUploadEnabled !== "boolean") {
+        throw new Error("API returned an invalid identity upload setting.");
+      }
+      return {
+        ...account,
+        identityVerificationStatus: account.identityVerificationStatus ?? "not_submitted",
+        identityDocumentUploadEnabled: account.identityDocumentUploadEnabled ?? false,
+      };
+    },
+
+    uploadIdentityDocument: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await request<{ status: IdentityVerificationStatus }>(
+        "accounts/me/identity-document",
+        { method: "POST", body: formData },
+      );
+      if (!result || !IDENTITY_VERIFICATION_STATUSES.includes(result.status) ||
+          result.status !== "pending") {
+        throw new Error("API returned an invalid ID upload status.");
+      }
+      return result;
     },
 
     deleteCurrentAccount: (reason?: string) =>

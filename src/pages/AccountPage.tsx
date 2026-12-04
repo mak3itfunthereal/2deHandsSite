@@ -2,6 +2,9 @@ import { useState } from "react";
 import type { Account, LocationPreference, Page, Product, UserProfile } from "../types";
 import { products as defaultProducts, userFullName, userInitials } from "../utils/marketplace";
 import { Icon, ProductGrid } from "../components/ui";
+import { getReviewSummary } from "../utils/reviews";
+import { useSellerReviews } from "../hooks/useSellerReviews";
+import IdentityReviewPanel from "../components/IdentityReviewPanel";
 
 export default function AccountPage({
   setPage,
@@ -27,6 +30,7 @@ export default function AccountPage({
 
   const favoritedProducts = products.filter((p) => favorites.has(p.id));
   const myAds = products.filter((p) => p.isUserAd || p.id === 1);
+  const profileReviews = getReviewSummary(useSellerReviews(account?.id).reviews);
 
   return (
     <main className="shell account-page">
@@ -43,12 +47,25 @@ export default function AccountPage({
             <span className="verified">
               <Icon name="check" size={13} /> {account?.isVerified ? "Account verified" : "Account not verified"}
             </span>
+            {user.identityVerificationStatus === "verified" && (
+              <span className="identity-verified-badge">
+                <Icon name="check" size={13} /> ID verified
+              </span>
+            )}
+            <p className="profile-rating">
+              <span className="stars" aria-label={`${profileReviews.average.toFixed(1)} out of 5 stars`}>
+                ★★★★★
+              </span>{" "}
+              {profileReviews.average.toFixed(1)} · {profileReviews.count} reviews
+            </p>
           </div>
           <button className="secondary" onClick={() => setPage("settings")}>
             Edit profile
           </button>
         </div>
       </section>
+
+      {account?.role === "admin" && user.identityDocumentUploadEnabled && <IdentityReviewPanel />}
 
       <div className="account-layout">
         <nav className="account-nav">
