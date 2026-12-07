@@ -7,6 +7,14 @@ import { SavedButton } from "./SavedButton";
 import { Logo } from "./Logo";
 import { LocationControls } from "./LocationControls";
 
+function ProfileAvatar({ user, label }: { user: UserProfile; label?: string }) {
+  return (
+    <span className="avatar" aria-label={label} aria-hidden={label ? undefined : true}>
+      {user.avatar ? <img src={user.avatar} alt="" /> : userInitials(user)}
+    </span>
+  );
+}
+
 export const categoryNavigation = [
   {
     name: "All categories",
@@ -387,9 +395,7 @@ export function Header({
           </button>
           {loggedIn ? (
             <button className="profile-btn" onClick={() => setOpen(!open)}>
-              <span className="avatar" aria-label={`Profile photo of ${userFullName(user)}`}>
-                {userInitials(user)}
-              </span>
+              <ProfileAvatar user={user} label={`Profile photo of ${userFullName(user)}`} />
               <span className="profile-name">{userFullName(user)}</span>
               <Icon name="chevron" size={15} />
             </button>
@@ -401,7 +407,7 @@ export function Header({
           {loggedIn && open && (
             <div className="profile-menu">
               <div className="profile-menu-identity">
-                <span className="avatar">{userInitials(user)}</span>
+                <ProfileAvatar user={user} />
                 <span>
                   <b>{userFullName(user)}</b>
                   <small>{user.email}</small>

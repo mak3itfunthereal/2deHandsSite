@@ -28,7 +28,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Admin-only list of pending ID uploads with approve / reject buttons (user story 551). */
+/** Admin-only list of pending ID uploads with approve / reject buttons. */
 export default function IdentityReviewPanel() {
   const [pending, setPending] = useState<PendingIdentityDocument[]>([]);
   const [loading, setLoading] = useState(true);

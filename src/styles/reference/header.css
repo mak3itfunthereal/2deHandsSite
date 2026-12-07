@@ -264,6 +264,13 @@ header {
   color: #5a3b26;
   font-weight: 700;
   flex: 0 0 auto;
+  overflow: hidden;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 .sell-btn {
   margin-left: 7px;
