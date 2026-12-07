@@ -34,6 +34,8 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import PasswordRecoveryPage from "./pages/PasswordRecoveryPage";
 import { loadFavorites, saveFavorites } from "./api/favorites";
+import { cityAt } from "./api/location";
+import { RADIUS_DEFAULT } from "./utils/location";
 
 function loadStoredFavorites(): Set<number> {
   return new Set(loadFavorites());
@@ -134,6 +136,8 @@ export default function App() {
   const [location, setLocation] = useState<LocationPreference>(loadStoredLocation);
   const [favorites, setFavorites] = useState<Set<number>>(loadStoredFavorites);
   const [notice, setNotice] = useState("");
+  // Draft the seller wants to continue (set from My listings > Drafts)
+  const [draftToResume, setDraftToResume] = useState<string | null>(null);
   const [showConsent, setShowConsent] = useState(
     () => !document.cookie.includes("bidzaar_cookie_consent="),
   );
@@ -356,20 +360,23 @@ export default function App() {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
+      async ({ coords }) => {
         const coordinates = { lat: coords.latitude, lon: coords.longitude };
         const nearest = locations.reduce((best, candidate) =>
           distanceBetween(coordinates, candidate) < distanceBetween(coordinates, best)
             ? candidate
             : best,
         );
+        // Use the real town name from PDOK; fall back to the nearest known city
+        const city = (await cityAt(coordinates.lat, coordinates.lon).catch(() => null)) || nearest.city;
         setLocation({
-          ...nearest,
+          city,
+          postcode: "GPS",
           lat: coordinates.lat,
           lon: coordinates.lon,
-          radius: 25,
+          radius: RADIUS_DEFAULT,
         });
-        setNotice(`Location found. You will now see listings within 25 km of ${nearest.city}.`);
+        setNotice(`Location found. You will now see listings within ${RADIUS_DEFAULT} km of ${city}.`);
       },
       () => {
         setNotice("No location access. Choose your city manually using the location button.");
@@ -396,19 +403,23 @@ export default function App() {
     }
   };
 
-  const handleUpdateProduct = (updated: Product) => {
+  const handleUpdateProduct = async (updated: Product) => {
+    const saved = await api.updateProduct(updated);
     setProductsList((prev) =>
-      prev.map((p) => (p.id === updated.id ? updated : p)),
+      prev.map((p) => (p.id === saved.id ? saved : p)),
     );
     setNotice("Listing updated successfully.");
   };
 
-  const handleProductStatusChange = (
+  const handleProductStatusChange = async (
     productId: number,
     status: "active" | "reserved" | "sold",
   ) => {
+    const product = productsList.find((p) => p.id === productId);
+    if (!product) return;
+    const saved = await api.updateProduct({ ...product, adStatus: status });
     setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, adStatus: status } : p)),
+      prev.map((p) => (p.id === productId ? saved : p)),
     );
     setNotice(
       status === "sold"
@@ -580,6 +591,9 @@ export default function App() {
           categories={categoriesList}
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
+          draftId={draftToResume}
+          products={productsList}
+          key={draftToResume ?? "new"}
         />
       );
     if (page === "my-ads")
@@ -591,6 +605,10 @@ export default function App() {
           onDeleteProduct={handleDeleteProduct}
           onUpdateProduct={handleUpdateProduct}
           onStatusChange={handleProductStatusChange}
+          onResumeDraft={(id) => {
+            setDraftToResume(id);
+            setPage("sell");
+          }}
         />
       );
     if (page === "settings")
@@ -674,7 +692,13 @@ export default function App() {
     searchQuery,
     selectedCategory,
     activeConversationId,
+    draftToResume,
   ]);
+
+  // Forget the draft when the seller leaves the sell page
+  useEffect(() => {
+    if (page !== "sell") setDraftToResume(null);
+  }, [page]);
 
   return (
     <div className="app">

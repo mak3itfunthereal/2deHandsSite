@@ -514,3 +514,78 @@ header {
   display: none;
 }
 
+
+/* ---- Location and distance (work item 517) ---- */
+.location-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.location-field .range-label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-weight: 500;
+}
+.radius-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.radius-label output {
+  color: var(--primary);
+  font: 800 16px "Manrope", sans-serif;
+}
+.radius-slider {
+  --fill: 50%;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--primary);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.radius-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--primary) var(--fill), var(--line) var(--fill));
+}
+.radius-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--line);
+}
+.radius-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--primary);
+}
+.radius-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.radius-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--primary);
+}
+.radius-slider:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.location-search-field input {
+  color: var(--ink);
+}

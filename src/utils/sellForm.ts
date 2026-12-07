@@ -50,6 +50,28 @@ export function formatPrice(amount: number): string {
   return Number.isInteger(amount) ? `€ ${amount}` : `€ ${amount.toFixed(2)}`;
 }
 
+export type PriceAdvice = { low: number; high: number; count: number };
+
+/**
+ * Price advice box (task 498): based on the prices of OTHER listings in the same category.
+ * Uses the middle half of the prices (25% - 75%), so one very cheap or very expensive
+ * item does not ruin the advice. Returns null when there are fewer than 2 similar listings.
+ */
+export function priceAdvice(
+  listings: { category: string; priceAmount?: number }[],
+  category: string,
+): PriceAdvice | null {
+  if (!category) return null;
+  const prices = listings
+    .filter((l) => l.category === category && typeof l.priceAmount === "number" && l.priceAmount > 0)
+    .map((l) => l.priceAmount as number)
+    .sort((a, b) => a - b);
+  if (prices.length < 2) return null;
+
+  const at = (fraction: number) => prices[Math.round((prices.length - 1) * fraction)];
+  return { low: Math.round(at(0.25)), high: Math.round(at(0.75)), count: prices.length };
+}
+
 /** Check one step of the form. Returns an empty object when the step is OK. */
 export function validateStep(step: number, data: SellFormData): SellFormErrors {
   const errors: SellFormErrors = {};

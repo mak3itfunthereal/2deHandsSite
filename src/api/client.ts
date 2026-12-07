@@ -25,6 +25,9 @@ export type ProductFilterParams = {
   category?: string;
   city?: string;
   maxDistance?: number;
+  /** Buyer location, so the backend can calculate the distance in km (work item 517) */
+  lat?: number;
+  lon?: number;
   minPrice?: number;
   maxPrice?: number;
   state?: string;
@@ -135,6 +138,9 @@ export function createApiClient(
       if (params?.query) search.set("q", params.query);
       if (params?.category) search.set("category", params.category);
       if (params?.city) search.set("city", params.city);
+      if (params?.lat != null) search.set("lat", String(params.lat));
+      if (params?.lon != null) search.set("lon", String(params.lon));
+      if (params?.maxDistance != null) search.set("maxDistance", String(params.maxDistance));
       if (params?.minPrice != null) search.set("minPrice", String(params.minPrice));
       if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice));
       if (params?.state) search.set("state", params.state);
@@ -148,6 +154,12 @@ export function createApiClient(
     createProduct: (product: Partial<Product>) =>
       request<Product>("products", {
         method: "POST",
+        body: JSON.stringify(product),
+      }),
+
+    updateProduct: (product: Partial<Product> & { id: number }) =>
+      request<Product>(`products/${product.id}`, {
+        method: "PUT",
         body: JSON.stringify(product),
       }),
 

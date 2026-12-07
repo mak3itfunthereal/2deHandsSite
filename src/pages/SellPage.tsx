@@ -2,13 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { Category, LocationPreference, Page, Product, UserProfile } from "../types";
 import { categories as defaultCategories, IMG, userInitials } from "../utils/marketplace";
 import { Icon, Logo } from "../components/ui";
+import type { LocationPreference, Page, Product, UserProfile } from "../types";
+import { categories, IMG, userInitials } from "../utils/marketplace";
+import { Icon, Logo, ProductCard } from "../components/ui";
 import { PhotoStep } from "./sell/PhotoStep";
+import { deleteDraft, getDraft, saveDraft } from "../api/drafts";
 import {
   DESCRIPTION_MAX,
   emptySellForm,
   firstInvalidStep,
   formatPrice,
   parsePrice,
+  priceAdvice,
   TITLE_MAX,
   validateStep,
   type Delivery,
@@ -28,8 +33,16 @@ const CONDITIONS = ["New", "Like new", "Good", "Used"];
 
 const DELIVERY_OPTIONS: { value: Delivery; label: string; help: string }[] = [
   { value: "pickup", label: "Pickup only", help: "The buyer picks up the item at your place." },
-  { value: "shipping", label: "Shipping only", help: "You ship the item, from €6.95 via PostNL / DHL." },
-  { value: "both", label: "Pickup or shipping", help: "The buyer chooses." },
+  {
+    value: "shipping",
+    label: "Shipping only",
+    help: "You ship the item, from €6.95 via PostNL / DHL. Includes Buyer Protection.",
+  },
+  {
+    value: "both",
+    label: "Pickup or shipping",
+    help: "The buyer chooses. Shipped orders include Buyer Protection.",
+  },
 ];
 
 /** Small helper: shows the error text under a field and links it for screen readers. */
@@ -49,6 +62,8 @@ export default function SellPage({
   categories = defaultCategories,
   onCreateProduct,
   onSelectProduct,
+  draftId = null,
+  products = [],
 }: {
   setPage: (p: Page) => void;
   location?: LocationPreference;
@@ -56,9 +71,18 @@ export default function SellPage({
   categories?: Category[];
   onCreateProduct?: (product: Omit<Product, "id">) => Promise<Product>;
   onSelectProduct?: (productId: number) => void;
+  /** When set, the form starts with this saved draft */
+  draftId?: string | null;
+  /** All listings, used for the price advice */
+  products?: Product[];
 }) {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState<SellFormData>(emptySellForm);
+  // Start with the saved draft (if any), otherwise an empty form
+  const [form, setForm] = useState<SellFormData>(
+    () => (draftId && getDraft(draftId)?.data) || emptySellForm,
+  );
+  const [currentDraftId, setCurrentDraftId] = useState<string | null>(draftId);
+  const [draftMessage, setDraftMessage] = useState("");
   const [errors, setErrors] = useState<SellFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -69,6 +93,7 @@ export default function SellPage({
 
   const city = location?.city || "your city";
   const amount = parsePrice(form.price);
+  const advice = priceAdvice(products, form.category);
 
   // Move keyboard/screen reader focus to the step title when the step changes
   useEffect(() => {
@@ -99,6 +124,16 @@ export default function SellPage({
       return;
     }
     goToStep(step + 1);
+  };
+
+  const handleSaveDraft = () => {
+    const saved = saveDraft(form, currentDraftId ?? undefined);
+    if (saved) {
+      setCurrentDraftId(saved.id);
+      setDraftMessage("Draft saved. You can continue later from My listings > Drafts.");
+    } else {
+      setDraftMessage("Draft could not be saved: browser storage is full. Try fewer photos.");
+    }
   };
 
   const handlePublish = async () => {
@@ -134,6 +169,8 @@ export default function SellPage({
       allowsOffers: form.allowOffers,
       allowsPickup: form.delivery !== "shipping",
       allowsShipping: form.delivery !== "pickup",
+      // Buyer Protection comes with shipping (task 499)
+      allowsProtection: form.delivery !== "pickup",
     };
 
     if (!onCreateProduct) return;
@@ -142,6 +179,11 @@ export default function SellPage({
     setSubmitError("");
     try {
       setCreatedProduct(await onCreateProduct(newProduct));
+      // The draft is now a real listing, so remove it from Drafts
+      if (currentDraftId) {
+        deleteDraft(currentDraftId);
+        setCurrentDraftId(null);
+      }
     } catch {
       setSubmitError("Your listing could not be posted. Please try again.");
     } finally {
@@ -204,8 +246,8 @@ export default function SellPage({
           ‹ Cancel
         </button>
         <Logo onClick={() => setPage("home")} />
-        <button type="button" onClick={() => setPage("my-ads")}>
-          My listings
+        <button type="button" onClick={handleSaveDraft}>
+          Save draft
         </button>
       </div>
 
@@ -229,6 +271,9 @@ export default function SellPage({
           else handleNext();
         }}
       >
+        <p className="draft-message" role="status">
+          {draftMessage}
+        </p>
         <div className="step-label">Step {step} of 5</div>
         <h1 ref={headingRef} tabIndex={-1}>
           {STEP_TITLES[step - 1]}
@@ -338,6 +383,25 @@ export default function SellPage({
               <FieldError id="sell-price-error" message={errors.price} />
             </label>
 
+            {/* Price advice box (task 498): based on similar listings in the same category */}
+            <div className="advice" aria-live="polite">
+              <span>Price advice</span>
+              {advice ? (
+                <>
+                  <b>
+                    {formatPrice(advice.low)} – {formatPrice(advice.high)}
+                  </b>
+                  <p>
+                    Most of the {advice.count} listings in {form.category} are in this range.
+                    {amount !== null && amount > advice.high * 1.5 && " Your price is quite high."}
+                    {amount !== null && amount > 0 && amount < advice.low * 0.5 && " Your price is quite low."}
+                  </p>
+                </>
+              ) : (
+                <p>Not enough similar listings in {form.category || "this category"} for advice yet.</p>
+              )}
+            </div>
+
             <label className="check card-check">
               <input
                 type="checkbox"
@@ -345,7 +409,7 @@ export default function SellPage({
                 onChange={(e) => update("allowOffers", e.target.checked)}
               />
               <span>
-                <b>Allow offers</b>
+                <b>Allow bidding</b>
                 <small>Buyers can send you an offer below your asking price</small>
               </span>
             </label>
@@ -383,6 +447,32 @@ export default function SellPage({
         {/* Step 5: check and publish */}
         {step === 5 && (
           <div className="review-list">
+            {/* Ad preview card (task 500): exactly how buyers will see it in the search results */}
+            <section className="review-preview" aria-label="Preview of your listing">
+              <h2>How buyers will see it</h2>
+              <div className="review-preview-card" inert>
+                <ProductCard
+                  item={{
+                    id: 0,
+                    title: form.title.trim() || "Untitled",
+                    price: amount !== null ? formatPrice(amount) : "€ -",
+                    priceAmount: amount ?? undefined,
+                    city: location?.city || "",
+                    distance: "0 km",
+                    state: form.condition,
+                    category: form.category,
+                    image: form.photos[0] ?? "",
+                    lat: location?.lat ?? 0,
+                    lon: location?.lon ?? 0,
+                    createdAt: "Just now",
+                  }}
+                  favorite={false}
+                  onOpen={() => {}}
+                  toggle={() => {}}
+                />
+              </div>
+            </section>
+
             <section className="review-section">
               <div className="review-section-head">
                 <h2>Photos ({form.photos.length})</h2>

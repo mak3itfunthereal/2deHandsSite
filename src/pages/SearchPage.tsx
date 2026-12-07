@@ -1,7 +1,9 @@
+import { isTopActive } from "../utils/boost";
 import { useEffect, useMemo, useState } from "react";
 import type { Category, LocationPreference, Page, Product } from "../types";
 import { categories as defaultCategories, distanceBetween, products as defaultProducts } from "../utils/marketplace";
 import { matchesCategory, matchesQuery, searchKey, type SearchCriteria } from "../utils/search";
+import { RADIUS_MAX } from "../utils/location";
 import {
   deleteSavedSearch,
   getSavedSearches,
@@ -278,7 +280,8 @@ export default function SearchPage({
         const priceB = b.priceAmount ?? (Number(b.price.replace(/[^\d]/g, "")) || 0);
         if (sort === "Price: low to high") return priceA - priceB;
         if (sort === "Price: high to low") return priceB - priceA;
-        return 0;
+        // "Most relevant": ads put on top by their seller come first
+        return Number(isTopActive(b)) - Number(isTopActive(a));
       });
   }, [products, location, query, category, condition, maxPrice, sort, shippingOnly, protectionOnly]);
 
@@ -573,13 +576,16 @@ export default function SearchPage({
               <p>
                 No results within {location.radius} km of {location.city}.
               </p>
-              <button
-                className="secondary"
-                onClick={() => onLocationChange({ ...location, radius: 100 })}
-                style={{ marginTop: "12px", marginRight: "10px" }}
-              >
-                Expand search area to 100 km
-              </button>
+              {location.radius < RADIUS_MAX && (
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => onLocationChange({ ...location, radius: RADIUS_MAX })}
+                  style={{ marginTop: "12px", marginRight: "10px" }}
+                >
+                  Expand search area to {RADIUS_MAX} km
+                </button>
+              )}
               <button className="primary" onClick={handleResetFilters} style={{ marginTop: "12px" }}>
                 Clear all filters
               </button>

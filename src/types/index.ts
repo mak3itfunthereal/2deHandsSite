@@ -80,6 +80,8 @@ export type Product = {
   images?: string[];
   description?: string;
   top?: boolean;
+  /** End date (ISO) of a bought Top boost */
+  topUntil?: string;
   lat: number;
   lon: number;
   sellerName?: string;
@@ -93,6 +95,10 @@ export type Product = {
   allowsShipping?: boolean;
   allowsPickup?: boolean;
   allowsOffers?: boolean;
+  /** How many times the ad was viewed (comes from the backend) */
+  views?: number;
+  /** How many users saved this ad as favorite (comes from the backend) */
+  favoritesCount?: number;
   allowsProtection?: boolean;
   bids?: Array<{
     id: string;

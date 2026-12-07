@@ -517,3 +517,37 @@
     height: 90px;
   }
 }
+
+/* "Draft saved" message on the sell page */
+.draft-message {
+  margin: 0 0 12px;
+  color: var(--success);
+  font-weight: 600;
+  font-size: 14px;
+}
+.draft-message:empty {
+  display: none;
+}
+
+/* "Take a photo" button on phones (task 496) */
+.take-photo-btn {
+  width: 100%;
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.take-photo-btn + .upload-zone {
+  margin-top: 12px;
+  min-height: 180px;
+}
+
+/* Ad preview card in step 5 (task 500) */
+.review-preview h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.review-preview-card {
+  max-width: 280px;
+}
