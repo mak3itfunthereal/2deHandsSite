@@ -1,4 +1,12 @@
-import type { Account, AuthSession, Conversation, Product, UserProfile } from "../types";
+import type { Account, AuthSession, Conversation, Product, SellerProfile, UserProfile } from "../types";
+
+function isProfile(value: UserProfile): boolean {
+  return value != null && typeof value.firstName === "string" &&
+    typeof value.lastName === "string" && typeof value.email === "string" &&
+    (value.phone === undefined || typeof value.phone === "string") &&
+    (value.city === undefined || typeof value.city === "string") &&
+    (value.bio === undefined || typeof value.bio === "string");
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -44,7 +52,7 @@ export function createApiClient(
       "accounts/forgot-password",
       "accounts/reset-password",
     ].includes(path);
-    const storedToken = publicAccountRequest ? null : auth.getToken();
+    const storedToken = publicAccountRequest || /^sellers\/\d+$/.test(path) ? null : auth.getToken();
     if (storedToken && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${storedToken}`);
     }
@@ -106,12 +114,6 @@ export function createApiClient(
       return account;
     },
 
-    deleteCurrentAccount: (reason?: string) =>
-      request<void>("accounts/me", {
-        method: "DELETE",
-        body: JSON.stringify({ reason }),
-      }),
-
     forgotPassword: (email: string) =>
       request<{ message: string }>("accounts/forgot-password", {
         method: "POST",
@@ -162,12 +164,33 @@ export function createApiClient(
       }),
 
     // User / Account API
-    getUserProfile: () => request<UserProfile>("user/profile", { method: "GET" }),
+    getUserProfile: async () => {
+      const profile = await request<UserProfile>("user/profile", { method: "GET" });
+      if (!isProfile(profile)) throw new Error("API returned an invalid profile.");
+      return profile;
+    },
 
-    updateUserProfile: (profile: Partial<UserProfile>) =>
-      request<UserProfile>("user/profile", {
+    updateUserProfile: async (profile: UserProfile) => {
+      const updated = await request<UserProfile>("user/profile", {
         method: "PUT",
         body: JSON.stringify(profile),
-      }),
+      });
+      if (!isProfile(updated)) throw new Error("API returned an invalid profile.");
+      return updated;
+    },
+
+    getSellerProfile: async (id: number) => {
+      if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid seller ID.");
+      const seller = await request<SellerProfile>(`sellers/${id}`, { method: "GET" });
+      if (!seller || typeof seller.name !== "string" || typeof seller.isVerified !== "boolean" ||
+          typeof seller.joinedAt !== "string" || !Number.isFinite(Date.parse(seller.joinedAt)) ||
+          typeof seller.city !== "string" || typeof seller.bio !== "string" ||
+          (seller.rating !== null && (typeof seller.rating !== "number" ||
+            !Number.isFinite(seller.rating) || seller.rating < 0 || seller.rating > 5)) ||
+          !Number.isSafeInteger(seller.reviewCount) || seller.reviewCount < 0) {
+        throw new Error("API returned an invalid seller profile.");
+      }
+      return seller;
+    },
   };
 }

@@ -1,7 +1,6 @@
 import { ApiError, createApiClient, type ProductFilterParams } from "./client";
-import type { Conversation, Product, UserProfile } from "../types";
+import type { Conversation, Product } from "../types";
 import { initialConversations, products as defaultProducts } from "../utils/mockData";
-import { defaultUser } from "../utils/mockData";
 import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
 
@@ -217,24 +216,5 @@ export const api = {
       saveLocalConversations(conversations);
     }
     return existing;
-  },
-
-  // USER PROFILE
-  async getUserProfile(): Promise<UserProfile> {
-    if (API_BASE_URL) {
-      try {
-        return await rawApiClient.getUserProfile();
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API getUserProfile failed:", err);
-      }
-    }
-    try {
-      const stored = window.localStorage.getItem("bidzaar-user");
-      if (stored) return JSON.parse(stored) as UserProfile;
-    } catch {
-      // ignore
-    }
-    return defaultUser;
   },
 };
