@@ -88,6 +88,8 @@ export type Product = {
   images?: string[];
   description?: string;
   top?: boolean;
+  /** End date (ISO) of a bought Top boost */
+  topUntil?: string;
   lat: number;
   lon: number;
   sellerName?: string;

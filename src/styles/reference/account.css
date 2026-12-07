@@ -429,3 +429,43 @@
     justify-content: flex-start;
   }
 }
+
+/* Boost to Top (story 506) */
+.boost-options {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+}
+.boost-options legend {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.boost-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.boost-options label.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.boost-options strong {
+  margin-left: auto;
+}
+.boost-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}

@@ -1,3 +1,4 @@
+import { isTopActive } from "../utils/boost";
 import { useEffect, useMemo, useState } from "react";
 import type { LocationPreference, Page, Product } from "../types";
 import { categories, distanceBetween, products as defaultProducts } from "../utils/marketplace";
@@ -275,7 +276,8 @@ export default function SearchPage({
         const priceB = b.priceAmount ?? (Number(b.price.replace(/[^\d]/g, "")) || 0);
         if (sort === "Price: low to high") return priceA - priceB;
         if (sort === "Price: high to low") return priceB - priceA;
-        return 0;
+        // "Most relevant": ads put on top by their seller come first
+        return Number(isTopActive(b)) - Number(isTopActive(a));
       });
   }, [products, location, query, category, condition, maxPrice, sort, shippingOnly, protectionOnly]);
 
