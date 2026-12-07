@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Category, LocationPreference, Page, Product, UserProfile } from "../types";
 import { categories as defaultCategories, IMG, userInitials } from "../utils/marketplace";
-import { Icon, Logo } from "../components/ui";
-import type { LocationPreference, Page, Product, UserProfile } from "../types";
-import { categories, IMG, userInitials } from "../utils/marketplace";
 import { Icon, Logo, ProductCard } from "../components/ui";
 import { PhotoStep } from "./sell/PhotoStep";
 import { deleteDraft, getDraft, saveDraft } from "../api/drafts";
