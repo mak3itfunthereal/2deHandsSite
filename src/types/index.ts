@@ -31,7 +31,19 @@ export type UserProfile = {
   lastName: string;
   email: string;
   phone?: string;
+  city?: string;
+  bio?: string;
   avatar?: string;
+};
+
+export type SellerProfile = {
+  name: string;
+  isVerified: boolean;
+  joinedAt: string;
+  city: string;
+  bio: string;
+  rating: number | null;
+  reviewCount: number;
 };
 
 export type ConsentPreferences = {
@@ -65,6 +77,7 @@ export type Product = {
   lat: number;
   lon: number;
   sellerName?: string;
+  sellerId?: number;
   sellerInitials?: string;
   sellerVerified?: boolean;
   createdAt?: string;
