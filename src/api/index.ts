@@ -1,7 +1,6 @@
 import { ApiError, createApiClient, type ProductFilterParams } from "./client";
-import type { Conversation, Product, UserProfile } from "../types";
-import { initialConversations, products as defaultProducts } from "../utils/mockData";
-import { defaultUser } from "../utils/mockData";
+import type { Category, Conversation, Product } from "../types";
+import { categories as defaultCategories, GRAY_IMAGE, initialConversations, products as defaultProducts } from "../utils/mockData";
 import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
 
@@ -61,6 +60,23 @@ function saveLocalConversations(convs: Conversation[]) {
  * so the application works out-of-the-box and is 100% plug-and-play ready for backend integration.
  */
 export const api = {
+  // CATEGORIES
+  async getCategories(): Promise<Category[]> {
+    try {
+      const list = await rawApiClient.getCategories();
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map((category) => ({
+          ...category,
+          image: category.image || GRAY_IMAGE,
+        }));
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API getCategories failed, falling back to local categories:", err);
+    }
+    return defaultCategories;
+  },
+
   // PRODUCTS
   async getProducts(params?: ProductFilterParams): Promise<Product[]> {
     if (API_BASE_URL) {
@@ -231,24 +247,5 @@ export const api = {
       saveLocalConversations(conversations);
     }
     return existing;
-  },
-
-  // USER PROFILE
-  async getUserProfile(): Promise<UserProfile> {
-    if (API_BASE_URL) {
-      try {
-        return await rawApiClient.getUserProfile();
-      } catch (err) {
-        rethrowAuthorizationError(err);
-        console.warn("Backend API getUserProfile failed:", err);
-      }
-    }
-    try {
-      const stored = window.localStorage.getItem("bidzaar-user");
-      if (stored) return JSON.parse(stored) as UserProfile;
-    } catch {
-      // ignore
-    }
-    return defaultUser;
   },
 };

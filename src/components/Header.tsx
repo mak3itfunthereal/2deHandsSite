@@ -11,37 +11,33 @@ export const categoryNavigation = [
   {
     name: "All categories",
     sections: [
-      { title: "Group 1", items: ["Category 1", "Category 2", "Category 3"] },
-      { title: "Group 2", items: ["Category 4", "Category 5", "Category 6"] },
-      { title: "Group 3", items: ["Category 7", "Category 8"] },
+      { title: "Categories", items: ["Clothing", "Technology", "Childeren"] },
+      { title: "Home & Garden", items: ["Garden and Terrace", "House and Furnishings", "Auto"] },
+      { title: "More", items: ["Toys", "Others"] },
     ],
   },
   {
-    name: "Category 1",
+    name: "Clothing",
     sections: [
-      { title: "Selection 1", items: ["Product 1", "Product 2", "Product 3"] },
-      { title: "Selection 2", items: ["Subcategory 1", "Subcategory 2"] },
+      { title: "Clothing", items: ["Clothing"] },
     ],
   },
   {
-    name: "Category 2",
+    name: "Technology",
     sections: [
-      { title: "Selection 1", items: ["Product 4", "Product 5", "Product 6"] },
-      { title: "Selection 2", items: ["Subcategory 1", "Subcategory 2"] },
+      { title: "Technology", items: ["Technology"] },
     ],
   },
   {
-    name: "Category 3",
+    name: "House and Furnishings",
     sections: [
-      { title: "Selection 1", items: ["Product 7", "Product 8"] },
-      { title: "Selection 2", items: ["Subcategory 1", "Subcategory 2"] },
+      { title: "House and Furnishings", items: ["House and Furnishings", "Garden and Terrace"] },
     ],
   },
   {
-    name: "Category 4",
+    name: "Auto",
     sections: [
-      { title: "Selection 1", items: ["Product 1", "Product 2"] },
-      { title: "Selection 2", items: ["Subcategory 1", "Subcategory 2"] },
+      { title: "Auto", items: ["Auto"] },
     ],
   },
 ];
