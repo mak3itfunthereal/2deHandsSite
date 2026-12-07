@@ -13,10 +13,13 @@ export function PhotoStep({
   photos,
   onChange,
   error,
+  compact = false,
 }: {
   photos: string[];
   onChange: (photos: string[]) => void;
   error?: string;
+  /** Hide the intro text and photo tip (used in the edit listing pop-up) */
+  compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -62,7 +65,9 @@ export function PhotoStep({
 
   return (
     <>
-      <p className="lead">Good photos sell faster. Add up to {MAX_PHOTOS} photos.</p>
+      {!compact && (
+        <p className="lead">Good photos sell faster. Add up to {MAX_PHOTOS} photos.</p>
+      )}
 
       <input
         ref={inputRef}
@@ -174,10 +179,12 @@ export function PhotoStep({
         </ul>
       )}
 
-      <div className="tip">
-        <b>Photo tip</b>
-        <p>Use daylight and photograph your item from several angles.</p>
-      </div>
+      {!compact && (
+        <div className="tip">
+          <b>Photo tip</b>
+          <p>Use daylight and photograph your item from several angles.</p>
+        </div>
+      )}
     </>
   );
 }

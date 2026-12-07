@@ -389,6 +389,11 @@
   font: inherit;
   font-weight: 400;
 }
+.edit-listing-modal .edit-photos {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
 .edit-listing-modal .modal-actions {
   display: flex;
   justify-content: flex-end;
