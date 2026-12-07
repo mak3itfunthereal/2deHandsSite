@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { LocationPreference, Page, Product, UserProfile } from "../types";
-import { categories, IMG, userInitials } from "../utils/marketplace";
+import type { Category, LocationPreference, Page, Product, UserProfile } from "../types";
+import { categories as defaultCategories, IMG, userInitials } from "../utils/marketplace";
 import { Icon, Logo, ProductCard } from "../components/ui";
 import { PhotoStep } from "./sell/PhotoStep";
 import { deleteDraft, getDraft, saveDraft } from "../api/drafts";
@@ -57,6 +57,7 @@ export default function SellPage({
   setPage,
   location,
   user,
+  categories = defaultCategories,
   onCreateProduct,
   onSelectProduct,
   draftId = null,
@@ -65,6 +66,7 @@ export default function SellPage({
   setPage: (p: Page) => void;
   location?: LocationPreference;
   user?: UserProfile;
+  categories?: Category[];
   onCreateProduct?: (product: Omit<Product, "id">) => Promise<Product>;
   onSelectProduct?: (productId: number) => void;
   /** When set, the form starts with this saved draft */

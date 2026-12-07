@@ -81,6 +81,13 @@
   gap: 20px;
 }
 
+.profile-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
 .settings-form > label,
 .settings-form .form-grid label {
   display: flex;

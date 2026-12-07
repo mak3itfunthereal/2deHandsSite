@@ -1,4 +1,4 @@
-import type { Conversation, LocationPreference, Product, UserProfile } from "../types";
+import type { Category, Conversation, LocationPreference, Product, UserProfile } from "../types";
 import { getProductApiImage, getProductGalleryApiImages } from "../api/images";
 
 export const defaultUser: UserProfile = {
@@ -202,15 +202,15 @@ export const locations: LocationPreference[] = [
   { city: "City 4", postcode: "4000", radius: 25, lat: 52.0705, lon: 4.3007 },
 ];
 
-export const categories = [
-  { name: "Category 1", image: getProductApiImage("1") },
-  { name: "Category 2", image: getProductApiImage("2") },
-  { name: "Category 3", image: getProductApiImage("3") },
-  { name: "Category 4", image: getProductApiImage("4") },
-  { name: "Category 5", image: getProductApiImage("5") },
-  { name: "Category 6", image: getProductApiImage("6") },
-  { name: "Category 7", image: getProductApiImage("7") },
-  { name: "Category 8", image: getProductApiImage("8") },
+export const categories: Category[] = [
+  { id: 1, parentId: null, name: "Clothing", slug: "clothing", image: GRAY_IMAGE },
+  { id: 2, parentId: null, name: "Technology", slug: "technology", image: GRAY_IMAGE },
+  { id: 3, parentId: null, name: "Childeren", slug: "kinderen", image: GRAY_IMAGE },
+  { id: 4, parentId: null, name: "Garden and Terrace", slug: "garden and terrace", image: GRAY_IMAGE },
+  { id: 5, parentId: null, name: "House and Furnishings", slug: "house and furnishings", image: GRAY_IMAGE },
+  { id: 6, parentId: null, name: "Auto", slug: "auto", image: GRAY_IMAGE },
+  { id: 7, parentId: null, name: "Toys", slug: "toys", image: GRAY_IMAGE },
+  { id: 8, parentId: null, name: "Others", slug: "others", image: GRAY_IMAGE },
 ];
 
 export const initialConversations: Conversation[] = [

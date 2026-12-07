@@ -5,6 +5,8 @@ import { Icon } from "../components/ui";
 import { deleteDraft, getDrafts, type Draft } from "../api/drafts";
 import { formatPrice, parsePrice } from "../utils/sellForm";
 import { EditListingModal } from "./myAds/EditListingModal";
+import { BoostModal } from "./myAds/BoostModal";
+import { isTopActive } from "../utils/boost";
 
 type Tab = "active" | "sold" | "drafts";
 type AdStatus = "active" | "reserved" | "sold";
@@ -43,6 +45,7 @@ export default function MyAdsPage({
 }) {
   const [tab, setTab] = useState<Tab>("active");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [boostingProduct, setBoostingProduct] = useState<Product | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(getDrafts);
 
   const myProducts = products.filter((p) =>
@@ -191,6 +194,22 @@ export default function MyAdsPage({
                       <Icon name="check" size={16} /> Mark as sold
                     </button>
                   )}
+                  {!sold && onUpdateProduct &&
+                    (isTopActive(product) ? (
+                      <span className="boost-status">
+                        Top
+                        {product.topUntil &&
+                          ` until ${new Date(product.topUntil).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+                      </span>
+                    ) : (
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={() => setBoostingProduct(product)}
+                      >
+                        Boost to Top
+                      </button>
+                    ))}
                   {onDeleteProduct && (
                     <button
                       className="secondary danger-btn"
@@ -273,6 +292,16 @@ export default function MyAdsPage({
             await onUpdateProduct?.(updated);
           }}
           onClose={() => setEditingProduct(null)}
+        />
+      )}
+
+      {boostingProduct && (
+        <BoostModal
+          product={boostingProduct}
+          onBoost={async (updated) => {
+            await onUpdateProduct?.(updated);
+          }}
+          onClose={() => setBoostingProduct(null)}
         />
       )}
     </main>

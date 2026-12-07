@@ -1,6 +1,6 @@
 import { ApiError, createApiClient, type ProductFilterParams } from "./client";
-import type { Conversation, Product, UserProfile } from "../types";
-import { initialConversations, products as defaultProducts, defaultUser } from "../utils/mockData";
+import type { Category, Conversation, Product, UserProfile } from "../types";
+import { categories as defaultCategories, defaultUser, GRAY_IMAGE, initialConversations, products as defaultProducts } from "../utils/mockData";
 import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
 import {
@@ -98,7 +98,24 @@ export const api = {
     return await rawApiClient.uploadImages(files);
   },
 
-  // PRODUCTS DATABASE ENDPOINTS
+  // CATEGORIES
+  async getCategories(): Promise<Category[]> {
+    try {
+      const list = await rawApiClient.getCategories();
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map((category) => ({
+          ...category,
+          image: category.image || GRAY_IMAGE,
+        }));
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API getCategories failed, falling back to local categories:", err);
+    }
+    return defaultCategories;
+  },
+
+  // PRODUCTS
   async getProducts(params?: ProductFilterParams): Promise<Product[]> {
     try {
       const remote = await rawApiClient.getProducts(params);

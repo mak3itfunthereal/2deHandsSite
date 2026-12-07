@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Page, Product } from "../types";
+import type { Page, Product, SellerProfile } from "../types";
+import { rawApiClient } from "../api";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
@@ -44,6 +45,23 @@ export default function DetailPage({
   const [offerMessage, setOfferMessage] = useState("");
   const [toast, setToast] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [sellerResult, setSellerResult] = useState<{ id: number; profile?: SellerProfile; error?: string } | null>(null);
+
+  useEffect(() => {
+    const id = product?.sellerId;
+    if (id == null) return;
+    let active = true;
+    setSellerResult(null);
+    rawApiClient.getSellerProfile(id).then((profile) => {
+      if (active) setSellerResult({ id, profile });
+    }).catch(() => {
+      if (active) setSellerResult({ id, error: "Unable to load seller details." });
+    });
+    return () => { active = false; };
+  }, [product?.sellerId]);
+
+  const seller = sellerResult?.id === product?.sellerId ? sellerResult?.profile : undefined;
+  const sellerError = sellerResult?.id === product?.sellerId ? sellerResult?.error : undefined;
 
   // Checkout states
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -329,7 +347,7 @@ export default function DetailPage({
               <b>{product.state}</b>
             </p>
             <p>
-              <span>Location</span>
+              <span>{seller?.city ? "Location" : "Listing location"}</span>
               <b>{product.city}</b>
             </p>
             <p>
@@ -352,33 +370,30 @@ export default function DetailPage({
 
         <div className="seller-card">
           <div className="seller-top">
-            <span className="seller-avatar">{product.sellerInitials || "V1"}</span>
+            <span className="seller-avatar">{seller?.name.slice(0, 2).toUpperCase() || product.sellerInitials || "?"}</span>
             <div>
-              <h3>{product.sellerName || "Seller 1"}</h3>
-              <p>
-                <span className="stars">★★★★★</span> 4,9 · 15 reviews
-              </p>
+              <h3>{seller?.name || product.sellerName || "Seller"}</h3>
+              {seller && <p>{seller.rating === null ? "No rating yet" : `${seller.rating.toFixed(1)} / 5`} · {seller.reviewCount} reviews</p>}
             </div>
-            {product.sellerVerified !== false && (
+            {(seller ? seller.isVerified : product.sellerVerified === true) && (
               <span className="verified">
                 <Icon name="check" size={13} />
                 Verified
               </span>
             )}
           </div>
+          {product.sellerId != null && sellerResult?.id !== product.sellerId && <p role="status">Loading seller details...</p>}
+          {sellerError && <p role="alert">{sellerError}</p>}
+          {seller?.bio && <p>{seller.bio}</p>}
           <ul>
-            <li>
-              <span>Response time</span>
-              <b>Within 1 hour</b>
-            </li>
-            <li>
+            {seller && <li>
               <span>Member since</span>
-              <b>2024</b>
-            </li>
-            <li>
+              <b>{new Date(seller.joinedAt).getFullYear()}</b>
+            </li>}
+            {(seller?.city || product.city) && <li>
               <span>Location</span>
-              <b>{product.city}</b>
-            </li>
+              <b>{seller?.city || product.city}</b>
+            </li>}
           </ul>
           <button className="secondary" onClick={handleStartChat}>
             Send a message

@@ -3,6 +3,7 @@ import type {
   ConsentPreferences,
   Account,
   AuthSession,
+  Category,
   Conversation,
   LocationPreference,
   Page,
@@ -10,6 +11,7 @@ import type {
   UserProfile,
 } from "./types";
 import {
+  categories as defaultCategories,
   distanceBetween,
   initialConversations,
   loadStoredLocation,
@@ -112,6 +114,7 @@ export default function App() {
   );
 
   const [productsList, setProductsList] = useState<Product[]>(defaultProducts);
+  const [categoriesList, setCategoriesList] = useState<Category[]>(defaultCategories);
   const [conversationsList, setConversationsList] =
     useState<Conversation[]>(initialConversations);
 
@@ -121,6 +124,9 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(() => session !== null);
   const [authError, setAuthError] = useState("");
   const [user, setUser] = useState<UserProfile>({ firstName: "", lastName: "", email: "" });
+  const [profileLoading, setProfileLoading] = useState(() => session !== null);
+  const [profileError, setProfileError] = useState("");
+  const [profileRetry, setProfileRetry] = useState(0);
   const [resetToken, setResetToken] = useState<string | null>(() => {
     if (window.location.pathname === "/reset-password") {
       return new URLSearchParams(window.location.search).get("token");
@@ -148,20 +154,33 @@ export default function App() {
   useEffect(() => {
     if (!session) {
       setAccount(null);
+      setUser({ firstName: "", lastName: "", email: "" });
+      setProfileLoading(false);
+      setProfileError("");
       setAuthLoading(false);
       return;
     }
     let active = true;
     setAuthLoading(true);
     setAuthError("");
+    setProfileLoading(true);
+    setProfileError("");
     rawApiClient.getCurrentAccount(session.token).then((current) => {
       if (!active) return;
       setAccount(current);
       setUser({ firstName: current.username, lastName: "", email: current.email });
       setAuthLoading(false);
+      void rawApiClient.getUserProfile().then((profile) => {
+        if (active) setUser(profile);
+      }).catch(() => {
+        if (active) setProfileError("Unable to load your profile. The profile API may not be available yet.");
+      }).finally(() => {
+        if (active) setProfileLoading(false);
+      });
     }).catch((err: unknown) => {
       if (!active) return;
       setAccount(null);
+      setProfileLoading(false);
       setAuthLoading(false);
       if (err instanceof ApiError && err.status === 401) {
         const stored = getStoredSession();
@@ -191,7 +210,7 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [session]);
+  }, [session, profileRetry]);
 
   useEffect(() => {
     const handleUnauthorized = (event: Event) => {
@@ -221,6 +240,7 @@ export default function App() {
 
   // Fetch initial listings from API / Local Storage cache
   useEffect(() => {
+    void api.getCategories().then(setCategoriesList).catch(() => setCategoriesList(defaultCategories));
     void api.getProducts().then(setProductsList).catch(() => setNotice("Unable to load listings."));
   }, []);
 
@@ -556,31 +576,28 @@ export default function App() {
     setNotice("You have been logged out.");
   };
 
-  const handleDeleteAccount = async (reason?: string) => {
-    await rawApiClient.deleteCurrentAccount(reason);
-    clearSession();
-    window.localStorage.removeItem("bidzaar-user");
-    window.localStorage.removeItem("bidzaar-recent-searches");
-    window.localStorage.removeItem("bidzaar-saved-searches");
-    window.localStorage.removeItem("bidzaar-conversations-cache");
-    setSession(null);
-    setAccount(null);
-    setUser({ firstName: "", lastName: "", email: "" });
-    setFavorites(new Set());
-    setAuthError("");
-    setPage("home");
-    setNotice("Your account has been deleted.");
-  };
-
   const handleLogin = async (email: string, password: string) => {
     const nextSession = await rawApiClient.login(email, password);
     const current = await rawApiClient.getCurrentAccount(nextSession.token);
     saveSession(nextSession);
+    setProfileLoading(true);
+    setProfileError("");
     setUser({ firstName: current.username, lastName: "", email: current.email });
     setAccount(current);
     setAuthError("");
     setSession(nextSession);
     setPage("account");
+  };
+
+  const handleSaveProfile = async (profile: UserProfile) => {
+    if (!session || getStoredSession()?.token !== session.token) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+    const updated = await rawApiClient.updateUserProfile(profile);
+    if (getStoredSession()?.token !== session.token) {
+      throw new Error("Your session changed. Please reload your profile.");
+    }
+    setUser(updated);
   };
 
   const content = useMemo(() => {
@@ -604,6 +621,7 @@ export default function App() {
           initialQuery={searchQuery}
           initialCategory={selectedCategory}
           products={productsList}
+          categories={categoriesList}
           onSelectProduct={handleSelectProduct}
         />
       );
@@ -640,6 +658,7 @@ export default function App() {
           setPage={setPage}
           location={location}
           user={user}
+          categories={categoriesList}
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
           draftId={draftToResume}
@@ -668,13 +687,13 @@ export default function App() {
         <SettingsPage
           setPage={setPage}
           user={user}
-          onUserChange={setUser}
-          location={location}
-          onLocationChange={setLocation}
+          onSaveProfile={handleSaveProfile}
+          profileLoading={profileLoading}
+          profileError={profileError}
+          onRetryProfile={() => setProfileRetry((value) => value + 1)}
           dark={dark}
           setDark={setDark}
           onLogout={handleLogout}
-          onDeleteAccount={handleDeleteAccount}
           onManageCookiePreferences={() => setShowConsent(true)}
         />
       );
@@ -709,7 +728,7 @@ export default function App() {
           toggle={toggle}
           user={user}
           account={account}
-          location={location}
+          profileError={profileError}
           products={productsList}
           onSelectProduct={handleSelectProduct}
         />
@@ -720,6 +739,7 @@ export default function App() {
         favorites={favorites}
         toggle={toggle}
         products={productsList}
+        categories={categoriesList}
         onSelectProduct={handleSelectProduct}
         onSearch={handleHeaderSearch}
       />
@@ -733,8 +753,11 @@ export default function App() {
     authLoading,
     authError,
     account,
+    profileLoading,
+    profileError,
     resetToken,
     productsList,
+    categoriesList,
     conversationsList,
     selectedProductId,
     searchQuery,

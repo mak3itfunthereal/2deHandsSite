@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Account, LocationPreference, Page, Product, UserProfile } from "../types";
+import type { Account, Page, Product, UserProfile } from "../types";
 import { products as defaultProducts, userFullName, userInitials } from "../utils/marketplace";
 import { Icon, ProductGrid } from "../components/ui";
 
@@ -9,7 +9,7 @@ export default function AccountPage({
   toggle,
   user,
   account,
-  location,
+  profileError,
   products = defaultProducts,
   onSelectProduct,
 }: {
@@ -18,7 +18,7 @@ export default function AccountPage({
   toggle: (id: number) => void;
   user: UserProfile;
   account: Account | null;
-  location?: LocationPreference;
+  profileError?: string;
   products?: Product[];
   onSelectProduct?: (productId: number) => void;
 }) {
@@ -41,9 +41,11 @@ export default function AccountPage({
           <div>
             <h1>{userFullName(user)}</h1>
             <p>
-              <Icon name="pin" size={15} /> {location?.city || "City 1"}
-              {account && ` · Member since ${new Date(account.createdAt).getFullYear()}`}
+              {user.city && <><Icon name="pin" size={15} /> {user.city} · </>}
+              {account && `Member since ${new Date(account.createdAt).getFullYear()}`}
             </p>
+            {user.bio && <p>{user.bio}</p>}
+            {profileError && <p role="alert">{profileError}</p>}
             <span className="verified">
               <Icon name="check" size={13} /> {account?.isVerified ? "Account verified" : "Account not verified"}
             </span>
