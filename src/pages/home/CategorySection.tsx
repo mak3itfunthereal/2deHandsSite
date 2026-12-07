@@ -1,10 +1,13 @@
-import { categories, GRAY_IMAGE } from "../../utils/marketplace";
+import type { Category } from "../../types";
+import { categories as defaultCategories, GRAY_IMAGE } from "../../utils/marketplace";
 
 export function CategorySection({
+  categories = defaultCategories,
   activeCategory,
   onSelectCategory,
   onClearCategory,
 }: {
+  categories?: Category[];
   activeCategory: string | null;
   onSelectCategory: (categoryName: string) => void;
   onClearCategory: () => void;

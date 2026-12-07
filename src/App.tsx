@@ -3,6 +3,7 @@ import type {
   ConsentPreferences,
   Account,
   AuthSession,
+  Category,
   Conversation,
   LocationPreference,
   Page,
@@ -10,6 +11,7 @@ import type {
   UserProfile,
 } from "./types";
 import {
+  categories as defaultCategories,
   distanceBetween,
   initialConversations,
   loadStoredLocation,
@@ -112,6 +114,7 @@ export default function App() {
   );
 
   const [productsList, setProductsList] = useState<Product[]>(defaultProducts);
+  const [categoriesList, setCategoriesList] = useState<Category[]>(defaultCategories);
   const [conversationsList, setConversationsList] =
     useState<Conversation[]>(initialConversations);
 
@@ -237,6 +240,7 @@ export default function App() {
 
   // Fetch initial data from API / Local Storage cache
   useEffect(() => {
+    void api.getCategories().then(setCategoriesList).catch(() => setCategoriesList(defaultCategories));
     void api.getProducts().then(setProductsList).catch(() => setNotice("Unable to load listings."));
     void api.getConversations().then(setConversationsList).catch(() => setNotice("Unable to load conversations."));
   }, []);
@@ -549,6 +553,7 @@ export default function App() {
           initialQuery={searchQuery}
           initialCategory={selectedCategory}
           products={productsList}
+          categories={categoriesList}
           onSelectProduct={handleSelectProduct}
         />
       );
@@ -583,6 +588,7 @@ export default function App() {
           setPage={setPage}
           location={location}
           user={user}
+          categories={categoriesList}
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
           draftId={draftToResume}
@@ -662,6 +668,7 @@ export default function App() {
         favorites={favorites}
         toggle={toggle}
         products={productsList}
+        categories={categoriesList}
         onSelectProduct={handleSelectProduct}
         onSearch={handleHeaderSearch}
       />
@@ -679,6 +686,7 @@ export default function App() {
     profileError,
     resetToken,
     productsList,
+    categoriesList,
     conversationsList,
     selectedProductId,
     searchQuery,

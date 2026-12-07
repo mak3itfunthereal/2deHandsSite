@@ -1,7 +1,7 @@
 import { isTopActive } from "../utils/boost";
 import { useEffect, useMemo, useState } from "react";
-import type { LocationPreference, Page, Product } from "../types";
-import { categories, distanceBetween, products as defaultProducts } from "../utils/marketplace";
+import type { Category, LocationPreference, Page, Product } from "../types";
+import { categories as defaultCategories, distanceBetween, products as defaultProducts } from "../utils/marketplace";
 import { matchesCategory, matchesQuery, searchKey, type SearchCriteria } from "../utils/search";
 import { RADIUS_MAX } from "../utils/location";
 import {
@@ -19,6 +19,7 @@ import {
 
 function FilterPanel({
   onClose,
+  categories,
   location,
   onLocationChange,
   resultCount,
@@ -35,6 +36,7 @@ function FilterPanel({
   onResetFilters,
 }: {
   onClose?: () => void;
+  categories: Category[];
   location: LocationPreference;
   onLocationChange: (location: LocationPreference) => void;
   resultCount: number;
@@ -169,6 +171,7 @@ export default function SearchPage({
   initialQuery = "",
   initialCategory = "",
   products = defaultProducts,
+  categories = defaultCategories,
   onSelectProduct,
 }: {
   setPage: (p: Page) => void;
@@ -179,6 +182,7 @@ export default function SearchPage({
   initialQuery?: string;
   initialCategory?: string | null;
   products?: Product[];
+  categories?: Category[];
   onSelectProduct?: (productId: number) => void;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -481,6 +485,7 @@ export default function SearchPage({
         <div className="sheet-backdrop" onClick={() => setFiltersOpen(false)}>
           <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
             <FilterPanel
+              categories={categories}
               location={location}
               onLocationChange={onLocationChange}
               resultCount={filteredProducts.length}
@@ -503,6 +508,7 @@ export default function SearchPage({
 
       <div className="search-layout">
         <FilterPanel
+          categories={categories}
           location={location}
           onLocationChange={onLocationChange}
           resultCount={filteredProducts.length}

@@ -1,6 +1,6 @@
 import { ApiError, createApiClient, type ProductFilterParams } from "./client";
-import type { Conversation, Product } from "../types";
-import { initialConversations, products as defaultProducts } from "../utils/mockData";
+import type { Category, Conversation, Product } from "../types";
+import { categories as defaultCategories, GRAY_IMAGE, initialConversations, products as defaultProducts } from "../utils/mockData";
 import { getStoredSession } from "./session";
 import { matchesCategory, matchesQuery } from "../utils/search";
 
@@ -60,6 +60,23 @@ function saveLocalConversations(convs: Conversation[]) {
  * so the application works out-of-the-box and is 100% plug-and-play ready for backend integration.
  */
 export const api = {
+  // CATEGORIES
+  async getCategories(): Promise<Category[]> {
+    try {
+      const list = await rawApiClient.getCategories();
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map((category) => ({
+          ...category,
+          image: category.image || GRAY_IMAGE,
+        }));
+      }
+    } catch (err) {
+      rethrowAuthorizationError(err);
+      console.warn("Backend API getCategories failed, falling back to local categories:", err);
+    }
+    return defaultCategories;
+  },
+
   // PRODUCTS
   async getProducts(params?: ProductFilterParams): Promise<Product[]> {
     if (API_BASE_URL) {

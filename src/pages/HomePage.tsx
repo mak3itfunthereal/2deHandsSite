@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import type { Page, Product } from "../types";
-import { products as defaultProducts } from "../utils/marketplace";
+import type { Category, Page, Product } from "../types";
+import { categories as defaultCategories, products as defaultProducts } from "../utils/marketplace";
 import {
   CategorySection,
   HeroSection,
@@ -15,6 +15,7 @@ export default function HomePage({
   favorites,
   toggle,
   products = defaultProducts,
+  categories = defaultCategories,
   onSelectProduct,
   onSearch,
 }: {
@@ -22,6 +23,7 @@ export default function HomePage({
   favorites: Set<number>;
   toggle: (id: number) => void;
   products?: Product[];
+  categories?: Category[];
   onSelectProduct?: (productId: number) => void;
   onSearch?: (term: string) => void;
 }) {
@@ -71,6 +73,7 @@ export default function HomePage({
 
         <div className="home-content">
           <CategorySection
+            categories={categories}
             activeCategory={activeCategory}
             onSelectCategory={(category) => {
               setActiveCategory((current) => (current === category ? null : category));
