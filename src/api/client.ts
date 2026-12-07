@@ -1,4 +1,4 @@
-import type { Account, AuthSession, Conversation, Product, SellerProfile, UserProfile } from "../types";
+import type { Account, AuthSession, Category, Conversation, Product, SellerProfile, UserProfile } from "../types";
 
 function isProfile(value: UserProfile): boolean {
   return value != null && typeof value.firstName === "string" &&
@@ -125,6 +125,9 @@ export function createApiClient(
         method: "POST",
         body: JSON.stringify({ token, newPassword }),
       }),
+
+    // Categories API
+    getCategories: () => request<Category[]>("categories", { method: "GET" }),
 
     // Products API
     getProducts: (params?: ProductFilterParams) => {

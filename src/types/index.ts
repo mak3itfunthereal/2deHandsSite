@@ -59,6 +59,14 @@ export type LocationPreference = {
   lon: number;
 };
 
+export type Category = {
+  id: number;
+  parentId: number | null;
+  name: string;
+  slug: string;
+  image?: string;
+};
+
 export type Product = {
   id: number;
   title: string;
