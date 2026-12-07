@@ -8,11 +8,12 @@ import {
   TITLE_MAX,
   TITLE_MIN,
 } from "../../utils/sellForm";
+import { PhotoStep } from "../sell/PhotoStep";
 
 const CONDITIONS = ["New", "Like new", "Good", "Used"];
 
 /**
- * Pop-up to quickly edit title, price, condition and description of a listing.
+ * Pop-up to quickly edit photos, title, price, condition and description of a listing.
  * - Closes with Escape, the X button, Cancel, or a click outside
  * - Uses the same rules as the sell form (utils/sellForm.ts)
  */
@@ -29,6 +30,10 @@ export function EditListingModal({
   const [price, setPrice] = useState(String(product.priceAmount ?? ""));
   const [condition, setCondition] = useState(product.state);
   const [description, setDescription] = useState(product.description ?? "");
+  // Photos (task 503): the first one is the main photo shown on the card
+  const [photos, setPhotos] = useState<string[]>(() =>
+    product.images?.length ? product.images : product.image ? [product.image] : [],
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -48,6 +53,7 @@ export function EditListingModal({
     const amount = parsePrice(price);
     if (title.trim().length < TITLE_MIN) return setError(`Title needs at least ${TITLE_MIN} characters.`);
     if (amount === null || amount <= 0) return setError("Enter a valid price, for example 25 or 25.50.");
+    if (photos.length === 0) return setError("Add at least one photo.");
 
     setSaving(true);
     try {
@@ -58,6 +64,8 @@ export function EditListingModal({
         priceAmount: amount,
         state: condition,
         description: description.trim(),
+        image: photos[0],
+        images: photos,
       });
       onClose();
     } catch {
@@ -83,6 +91,10 @@ export function EditListingModal({
         <h2 id="edit-listing-title">{product.title}</h2>
 
         <form onSubmit={handleSubmit} noValidate>
+          <div className="edit-photos">
+            <b>Photos</b>
+            <PhotoStep photos={photos} onChange={setPhotos} compact />
+          </div>
           <label>
             Title
             <input
