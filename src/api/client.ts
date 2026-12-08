@@ -3,6 +3,8 @@ import type {
   AuthSession,
   Conversation,
   IdentityVerificationStatus,
+  ListingReport,
+  ListingReportReason,
   Product,
   UserProfile,
 } from "../types";
@@ -200,6 +202,20 @@ export function createApiClient(
 
     deleteProduct: (id: number | string) =>
       request<{ success: boolean }>(`products/${id}`, { method: "DELETE" }),
+
+    createListingReport: (listingId: number, reason: ListingReportReason) =>
+      request<ListingReport>("reports", {
+        method: "POST",
+        body: JSON.stringify({ listingId, reason }),
+      }),
+
+    getListingReports: () => request<ListingReport[]>("reports", { method: "GET" }),
+
+    markListingReportReviewed: (reportId: number, reviewMessage: string) =>
+      request<{ status: "reviewed"; notificationSent: boolean }>(
+        `reports/${reportId}/review`,
+        { method: "POST", body: JSON.stringify({ reviewMessage }) },
+      ),
 
     // Conversations / Chat API
     getConversations: () => request<Conversation[]>("conversations", { method: "GET" }),

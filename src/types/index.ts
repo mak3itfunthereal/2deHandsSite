@@ -61,6 +61,20 @@ export type SellerReviews = {
   reviews: Review[];
 };
 
+export type ListingReportReason = "scam" | "fake" | "offensive";
+
+export type ListingReport = {
+  id: number;
+  listingId: number;
+  reporterId: number;
+  reporterName?: string;
+  reason: ListingReportReason;
+  status: "pending" | "reviewed";
+  createdAt: string;
+  reviewMessage?: string | null;
+  reviewEmailSent: boolean;
+};
+
 export type ConsentPreferences = {
   personalization: boolean;
   location: boolean;

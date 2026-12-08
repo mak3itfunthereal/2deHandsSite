@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Page, Product } from "../types";
+import type { ListingReportReason, Page, Product } from "../types";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
 import { getReviewSummary, reviewErrorMessage } from "../utils/reviews";
 import { reviewApi, useSellerReviews } from "../hooks/useSellerReviews";
+import { ApiError } from "../api/client";
+
+function listingReportErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "Log in to report this listing.";
+    if (error.status === 404) return "This listing could not be found.";
+    if (error.status === 409) return "You have already reported this listing.";
+  }
+  return "We couldn't send your report. Please try again.";
+}
 
 export default function DetailPage({
   setPage,
@@ -17,6 +27,8 @@ export default function DetailPage({
   onBuyProduct,
   onAddBid,
   onSubmitReview,
+  isLoggedIn,
+  onReportListing,
   reviewOrderId,
 }: {
   setPage: (p: Page) => void;
@@ -32,6 +44,8 @@ export default function DetailPage({
     bid: { id: string; bidderName: string; amount: number; time: string },
   ) => void;
   onSubmitReview?: () => void;
+  isLoggedIn: boolean;
+  onReportListing?: (listingId: number, reason: ListingReportReason) => Promise<void>;
   /** Order that the logged-in buyer placed for this product; needed to save a review. */
   reviewOrderId?: number;
 }) {
@@ -50,6 +64,11 @@ export default function DetailPage({
   const [offerMessage, setOfferMessage] = useState("");
   const [toast, setToast] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<ListingReportReason | "">("");
+  const [reportError, setReportError] = useState("");
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
 
   // Checkout states
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -88,6 +107,15 @@ export default function DetailPage({
   }, [offer]);
 
   useEffect(() => {
+    if (!reportOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !reportSubmitting) setReportOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [reportOpen, reportSubmitting]);
+
+  useEffect(() => {
     if (product?.priceAmount) {
       setOfferAmount(String(Math.round(product.priceAmount * 0.9)));
     }
@@ -113,6 +141,22 @@ export default function DetailPage({
       onStartChat(product);
     }
     setPage("chat");
+  };
+
+  const handleReportSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!product || !reportReason || !onReportListing || reportSubmitting) return;
+
+    setReportSubmitting(true);
+    setReportError("");
+    try {
+      await onReportListing(product.id, reportReason);
+      setReportSubmitted(true);
+    } catch (error) {
+      setReportError(listingReportErrorMessage(error));
+    } finally {
+      setReportSubmitting(false);
+    }
   };
 
   const handleSendOffer = () => {
@@ -325,6 +369,23 @@ export default function DetailPage({
               Share
             </button>
           </div>
+          <button
+            className="report-listing-button"
+            onClick={() => {
+              if (!isLoggedIn) {
+                setPage("login");
+                return;
+              }
+              setReportReason("");
+              setReportError("");
+              setReportSubmitted(false);
+              setReportOpen(true);
+            }}
+            type="button"
+          >
+            <Icon name="flag" size={16} />
+            {isLoggedIn ? "Report this ad" : "Log in to report"}
+          </button>
           <div className="protection">
             <Icon name="shield" size={27} />
             <div>
@@ -473,6 +534,97 @@ export default function DetailPage({
             <button className="primary" onClick={handleSendOffer}>
               Send offer via chat
             </button>
+          </div>
+        </div>
+      )}
+
+      {reportOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            if (!reportSubmitting) setReportOpen(false);
+          }}
+        >
+          <div
+            className="modal report-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-listing-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              className="modal-close"
+              onClick={() => setReportOpen(false)}
+              disabled={reportSubmitting}
+              type="button"
+              aria-label="Close report dialog"
+            >
+              <Icon name="close" />
+            </button>
+            {!reportSubmitted ? (
+              <>
+                <span className="eyebrow">Help keep the marketplace safe</span>
+                <h2 id="report-listing-title">Report this ad</h2>
+                <p>Choose the reason that best describes this listing.</p>
+                <form onSubmit={handleReportSubmit}>
+                  <label>
+                    Reason
+                    <select
+                      autoFocus
+                      value={reportReason}
+                      onChange={(event) => {
+                        const reason = event.target.value;
+                        if (
+                          reason === "" ||
+                          reason === "scam" ||
+                          reason === "fake" ||
+                          reason === "offensive"
+                        ) {
+                          setReportReason(reason);
+                        }
+                      }}
+                      required
+                    >
+                      <option value="">Choose a reason...</option>
+                      <option value="scam">Scam</option>
+                      <option value="fake">Fake or misleading listing</option>
+                      <option value="offensive">Offensive content</option>
+                    </select>
+                  </label>
+                  {reportError && (
+                    <p className="report-error" role="alert">
+                      {reportError}
+                    </p>
+                  )}
+                  <div className="report-modal-actions">
+                    <button
+                      className="secondary"
+                      onClick={() => setReportOpen(false)}
+                      disabled={reportSubmitting}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="primary"
+                      type="submit"
+                      disabled={!reportReason || reportSubmitting}
+                    >
+                      {reportSubmitting ? "Sending..." : "Send report"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <div className="report-success" role="status">
+                <span className="eyebrow">Report received</span>
+                <h2 id="report-listing-title">Thank you for letting us know.</h2>
+                <p>Our moderation team will review this listing.</p>
+                <button className="primary" onClick={() => setReportOpen(false)} type="button">
+                  Close
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

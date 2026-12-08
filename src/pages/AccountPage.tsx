@@ -1,10 +1,29 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import type { Account, LocationPreference, Page, Product, UserProfile } from "../types";
 import { products as defaultProducts, userFullName, userInitials } from "../utils/marketplace";
 import { Icon, ProductGrid } from "../components/ui";
 import { getReviewSummary } from "../utils/reviews";
 import { useSellerReviews } from "../hooks/useSellerReviews";
 import IdentityReviewPanel from "../components/IdentityReviewPanel";
+import ListingReportsPanel from "../components/ListingReportsPanel";
+
+function handleAdminTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+  const tabs = Array.from(
+    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
+  );
+  const currentIndex = tabs.indexOf(event.currentTarget);
+  let nextIndex: number;
+
+  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+  else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = tabs.length - 1;
+  else return;
+
+  event.preventDefault();
+  tabs[nextIndex]?.focus();
+  tabs[nextIndex]?.click();
+}
 
 export default function AccountPage({
   setPage,
@@ -26,6 +45,7 @@ export default function AccountPage({
   onSelectProduct?: (productId: number) => void;
 }) {
   const [tab, setTab] = useState<"ads" | "favorites" | "settings">("favorites");
+  const [adminReviewTab, setAdminReviewTab] = useState<"reports" | "identity">("reports");
   const [priceAlerts, setPriceAlerts] = useState(true);
 
   const favoritedProducts = products.filter((p) => favorites.has(p.id));
@@ -65,7 +85,58 @@ export default function AccountPage({
         </div>
       </section>
 
-      {account?.role === "admin" && user.identityDocumentUploadEnabled && <IdentityReviewPanel />}
+      {account?.role === "admin" && (
+        <section className="admin-review-tools" aria-label="Admin review tools">
+          <div className="admin-review-tabs" role="tablist" aria-label="Admin review sections">
+            <button
+              id="admin-reports-tab"
+              type="button"
+              role="tab"
+              aria-selected={adminReviewTab === "reports"}
+              aria-controls="admin-reports-panel"
+              className="admin-review-tab"
+              onClick={() => setAdminReviewTab("reports")}
+              onKeyDown={handleAdminTabKeyDown}
+            >
+              Listing reports
+            </button>
+            {user.identityDocumentUploadEnabled && (
+              <button
+                id="admin-identity-tab"
+                type="button"
+                role="tab"
+                aria-selected={adminReviewTab === "identity"}
+                aria-controls="admin-identity-panel"
+                className="admin-review-tab"
+                onClick={() => setAdminReviewTab("identity")}
+                onKeyDown={handleAdminTabKeyDown}
+              >
+                ID reviews
+              </button>
+            )}
+          </div>
+          <div
+            id="admin-reports-panel"
+            className="admin-review-panel"
+            role="tabpanel"
+            aria-labelledby="admin-reports-tab"
+            hidden={adminReviewTab !== "reports"}
+          >
+            <ListingReportsPanel onSelectProduct={onSelectProduct} />
+          </div>
+          {user.identityDocumentUploadEnabled && (
+            <div
+              id="admin-identity-panel"
+              className="admin-review-panel"
+              role="tabpanel"
+              aria-labelledby="admin-identity-tab"
+              hidden={adminReviewTab !== "identity"}
+            >
+              <IdentityReviewPanel />
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="account-layout">
         <nav className="account-nav">

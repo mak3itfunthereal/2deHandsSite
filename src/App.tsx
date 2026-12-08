@@ -5,6 +5,7 @@ import type {
   AuthSession,
   Conversation,
   LocationPreference,
+  ListingReportReason,
   Page,
   Product,
   UserProfile,
@@ -427,6 +428,10 @@ export default function App() {
     setNotice("Thank you for reviewing the seller.");
   };
 
+  const handleReportListing = async (listingId: number, reason: ListingReportReason) => {
+    await rawApiClient.createListingReport(listingId, reason);
+  };
+
   const handleAddBid = (
     productId: number,
     bid: { id: string; bidderName: string; amount: number; time: string },
@@ -568,6 +573,8 @@ export default function App() {
           onBuyProduct={handleBuyProduct}
           onAddBid={handleAddBid}
           onSubmitReview={handleSubmitReview}
+          isLoggedIn={loggedIn}
+          onReportListing={handleReportListing}
         />
       );
     if (page === "chat")

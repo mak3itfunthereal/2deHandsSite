@@ -43,6 +43,69 @@ test("createApiClient handles createProduct POST request", async () => {
   assert.ok(body.includes("Nieuwe Fiets"));
 });
 
+test("createApiClient submits an authenticated listing report", async () => {
+  let requestedUrl = "";
+  let requestOptions;
+  const client = createApiClient("/api", async (url, options) => {
+    requestedUrl = String(url);
+    requestOptions = options;
+    return {
+      ok: true,
+      text: async () => JSON.stringify({
+        id: 8,
+        listingId: 24,
+        reason: "scam",
+        status: "pending",
+        createdAt: "2026-12-08T09:00:00Z",
+      }),
+    };
+  }, {
+    getToken: () => "session-token",
+    onUnauthorized: () => {},
+  });
+
+  const report = await client.createListingReport(24, "scam");
+
+  assert.equal(requestedUrl, "/api/reports");
+  assert.equal(requestOptions.method, "POST");
+  assert.equal(requestOptions.headers.get("Authorization"), "Bearer session-token");
+  assert.deepEqual(JSON.parse(requestOptions.body), { listingId: 24, reason: "scam" });
+  assert.equal(report.status, "pending");
+});
+
+test("admin listing report requests use authenticated list and review endpoints", async () => {
+  const requests = [];
+  const client = createApiClient("/api", async (url, options) => {
+    requests.push({ url: String(url), options });
+    return {
+      ok: true,
+      text: async () => JSON.stringify(
+        options.method === "GET"
+          ? [{ id: 8, listingId: 24, reporterId: 9, reason: "offensive", status: "pending" }]
+          : { status: "reviewed", notificationSent: false },
+      ),
+    };
+  }, {
+    getToken: () => "admin-session-token",
+    onUnauthorized: () => {},
+  });
+
+  const reports = await client.getListingReports();
+  const result = await client.markListingReportReviewed(8, "We reviewed your report.");
+
+  assert.equal(requests[0].url, "/api/reports");
+  assert.equal(requests[0].options.method, "GET");
+  assert.equal(requests[0].options.headers.get("Authorization"), "Bearer admin-session-token");
+  assert.equal(reports[0].id, 8);
+  assert.equal(requests[1].url, "/api/reports/8/review");
+  assert.equal(requests[1].options.method, "POST");
+  assert.equal(requests[1].options.headers.get("Authorization"), "Bearer admin-session-token");
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    reviewMessage: "We reviewed your report.",
+  });
+  assert.deepEqual(result, { status: "reviewed", notificationSent: false });
+});
+
 test("deleteCurrentAccount sends an authenticated DELETE request with the leaving reason", async () => {
   let requestedUrl = "";
   let requestOptions;
