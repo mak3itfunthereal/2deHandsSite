@@ -344,8 +344,8 @@ export default function DetailPage({
           <hr />
           <div className="meta">
             <span>Posted {product.createdAt || "recent"}</span>
-            <span>184 views</span>
-            <span>23 favorites</span>
+            <span>{product.views ?? 0} views</span>
+            <span>{product.favoritesCount ?? 0} favorites</span>
           </div>
         </div>
 
