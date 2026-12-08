@@ -159,3 +159,20 @@ test("createApiClient supports conversation messages and offer status update end
   assert.equal(calls[2].method, "PATCH");
   assert.deepEqual(JSON.parse(calls[2].body), { status: "accepted", amount: 140 });
 });
+
+test("createApiClient supports auto-bid maxAmount when placing bids", async () => {
+  let body = "";
+  const client = createApiClient("http://localhost:3000/api", async (_url, options) => {
+    body = options.body;
+    return {
+      ok: true,
+      text: async () =>
+        JSON.stringify({ id: "1", amount: 150, autoBidTriggered: true, leadingBidAmount: 151 }),
+    };
+  });
+
+  const result = await client.addBid(5, 150, "Buyer", 220);
+  assert.deepEqual(JSON.parse(body), { amount: 150, bidderName: "Buyer", maxAmount: 220 });
+  assert.equal(result.autoBidTriggered, true);
+  assert.equal(result.leadingBidAmount, 151);
+});

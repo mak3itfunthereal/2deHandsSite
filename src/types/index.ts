@@ -95,6 +95,7 @@ export type Product = {
   isUserAd?: boolean;
   calculatedDistance?: number;
   adStatus?: "active" | "reserved" | "sold";
+  auctionEndAt?: string | null;
   allowsShipping?: boolean;
   allowsPickup?: boolean;
   allowsOffers?: boolean;
@@ -110,6 +111,9 @@ export type Product = {
     time: string;
     status?: "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted";
     outbidNotificationSent?: boolean;
+    autoBidTriggered?: boolean;
+    leadingBidAmount?: number;
+    maxAmount?: number;
   }>;
 };
 

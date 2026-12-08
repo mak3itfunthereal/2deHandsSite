@@ -304,9 +304,9 @@ export const api = {
     return updated;
   },
 
-  async addBid(productId: number | string, amount: number, bidderName?: string) {
+  async addBid(productId: number | string, amount: number, bidderName?: string, maxAmount?: number) {
     try {
-      return await rawApiClient.addBid(productId, amount, bidderName);
+      return await rawApiClient.addBid(productId, amount, bidderName, maxAmount);
     } catch (err) {
       rethrowAuthorizationError(err);
       return null;

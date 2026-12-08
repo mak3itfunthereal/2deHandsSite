@@ -458,14 +458,24 @@ export default function App() {
 
   const handleAddBid = async (
     productId: number,
-    bid: { id: string; bidderName: string; amount: number; time: string },
+    bid: { id: string; bidderName: string; amount: number; time: string; maxAmount?: number },
   ) => {
     if (!loggedIn) {
       setPage("login");
       return;
     }
     try {
-      const saved = await api.addBid(productId, bid.amount, bid.bidderName);
+      const saved = await api.addBid(productId, bid.amount, bid.bidderName, bid.maxAmount);
+      if (saved?.autoBidTriggered) {
+        const refreshed = await api.getProductById(productId);
+        if (refreshed) {
+          setProductsList((prev) => prev.map((p) => (p.id === productId ? refreshed : p)));
+        }
+        setNotice(
+          `Auto-bid adjusted the leading bid to €${saved.leadingBidAmount ?? saved.amount}.`,
+        );
+        return;
+      }
       const savedBid = saved
         ? {
             id: saved.id,

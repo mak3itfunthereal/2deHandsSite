@@ -27,7 +27,7 @@ export default function DetailPage({
   onBuyProduct?: (productId: number) => void;
   onAddBid?: (
     productId: number,
-    bid: { id: string; bidderName: string; amount: number; time: string },
+    bid: { id: string; bidderName: string; amount: number; time: string; maxAmount?: number },
   ) => Promise<void> | void;
 }) {
   const product = useMemo(() => {
@@ -43,6 +43,7 @@ export default function DetailPage({
     product?.priceAmount ? String(Math.round(product.priceAmount * 0.9)) : "100",
   );
   const [offerMessage, setOfferMessage] = useState("");
+  const [maxAutoBid, setMaxAutoBid] = useState("");
   const [toast, setToast] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [sellerResult, setSellerResult] = useState<{ id: number; profile?: SellerProfile; error?: string } | null>(null);
@@ -131,14 +132,17 @@ export default function DetailPage({
   const handleSendOffer = async () => {
     if (!product) return;
     const bidVal = Number(offerAmount) || 0;
+    const maxVal = Number(maxAutoBid);
     const msg = `I offer €${offerAmount}.${offerMessage ? ` ${offerMessage}` : ""}`;
     setOffer(false);
+    setMaxAutoBid("");
     if (onAddBid && bidVal > 0) {
       await onAddBid(product.id, {
         id: `bid-${Date.now()}`,
         bidderName: "You",
         amount: bidVal,
         time: "Just now",
+        ...(Number.isFinite(maxVal) && maxVal > bidVal ? { maxAmount: maxVal } : {}),
       });
     }
     if (onStartChat) {
@@ -230,6 +234,11 @@ export default function DetailPage({
           <div className="detail-labels">
             {product.top && <span className="top-tag">Featured listing</span>}
             <span className="condition">{product.state}</span>
+            {product.auctionEndAt && product.adStatus !== "sold" && (
+              <span className="condition">
+                Ends {new Date(product.auctionEndAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </span>
+            )}
           </div>
           <h1>{product.title}</h1>
           <p className="detail-location">
@@ -454,6 +463,18 @@ export default function DetailPage({
                 ));
               })()}
             </div>
+            <label>
+              Max auto-bid limit (optional)
+              <div className="offer-input">
+                <span>€</span>
+                <input
+                  value={maxAutoBid}
+                  onChange={(e) => setMaxAutoBid(e.target.value)}
+                  placeholder="Auto-raise up to..."
+                  type="number"
+                />
+              </div>
+            </label>
             <label>
               Message (optional)
               <textarea

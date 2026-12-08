@@ -62,6 +62,18 @@ async function setupAuthStub(page: Page, preAuthenticate: boolean) {
       }),
     });
   });
+  await page.route("**/api/user/profile", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        firstName: "TestUser",
+        lastName: "",
+        email: "testuser@example.com",
+        city: "Utrecht",
+      }),
+    });
+  });
 
   if (preAuthenticate) {
     await page.addInitScript(
@@ -210,7 +222,7 @@ test.describe("Main User Flows", () => {
       await expect(modal.locator(".eyebrow")).toContainText("Make an offer");
 
       // Set offer amount
-      const offerInput = modal.locator('.offer-input input[type="number"]');
+      const offerInput = modal.locator('.offer-input input[type="number"]').first();
       await offerInput.fill("199");
 
       // Optional message

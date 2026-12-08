@@ -207,7 +207,7 @@ export function createApiClient(
         body: JSON.stringify({ status }),
       }),
 
-    addBid: (productId: number | string, amount: number, bidderName?: string) =>
+    addBid: (productId: number | string, amount: number, bidderName?: string, maxAmount?: number) =>
       request<{
         id: string;
         bidderName: string;
@@ -215,9 +215,11 @@ export function createApiClient(
         time: string;
         status?: string;
         outbidNotificationSent?: boolean;
+        autoBidTriggered?: boolean;
+        leadingBidAmount?: number;
       }>(`products/${productId}/bids`, {
         method: "POST",
-        body: JSON.stringify({ amount, bidderName }),
+        body: JSON.stringify({ amount, bidderName, ...(maxAmount != null ? { maxAmount } : {}) }),
       }),
 
     // Media / Photo Upload API
