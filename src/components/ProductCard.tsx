@@ -20,9 +20,12 @@ export function ProductCard({
     <article className="product-card">
       <button className="product-image" onClick={onOpen} type="button">
         <img
-          src={item.image}
+          src={item.thumbnail || item.image}
           alt={item.title}
           loading="lazy"
+          decoding="async"
+          width={400}
+          height={300}
           onError={(e) => {
             e.currentTarget.src = FALLBACK_IMAGE;
           }}

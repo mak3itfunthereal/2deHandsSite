@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type {
   ConsentPreferences,
   Account,
@@ -23,16 +23,16 @@ import { api, rawApiClient } from "./api";
 import { ApiError } from "./api/client";
 import { clearSession, getStoredSession, saveSession, SESSION_KEY } from "./api/session";
 import HomePage from "./pages/HomePage";
-import SearchPage from "./pages/SearchPage";
-import DetailPage from "./pages/DetailPage";
-import ChatPage from "./pages/ChatPage";
-import SellPage from "./pages/SellPage";
-import AccountPage from "./pages/AccountPage";
-import MyAdsPage from "./pages/MyAdsPage";
-import SettingsPage from "./pages/SettingsPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import PasswordRecoveryPage from "./pages/PasswordRecoveryPage";
+const SearchPage = lazy(() => import("./pages/SearchPage"));
+const DetailPage = lazy(() => import("./pages/DetailPage"));
+const ChatPage = lazy(() => import("./pages/ChatPage"));
+const SellPage = lazy(() => import("./pages/SellPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
+const MyAdsPage = lazy(() => import("./pages/MyAdsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const PasswordRecoveryPage = lazy(() => import("./pages/PasswordRecoveryPage"));
 import { loadFavorites, saveFavorites } from "./api/favorites";
 import { cityAt } from "./api/location";
 import { RADIUS_DEFAULT } from "./utils/location";
@@ -238,12 +238,30 @@ export default function App() {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
-  // Fetch initial data from API / Local Storage cache
+  // Fetch initial listings from API / Local Storage cache
   useEffect(() => {
     void api.getCategories().then(setCategoriesList).catch(() => setCategoriesList(defaultCategories));
     void api.getProducts().then(setProductsList).catch(() => setNotice("Unable to load listings."));
-    void api.getConversations().then(setConversationsList).catch(() => setNotice("Unable to load conversations."));
   }, []);
+
+  // Reload conversations for the active account whenever authentication state changes
+  useEffect(() => {
+    if (authLoading) return;
+    if (!loggedIn) {
+      setConversationsList(initialConversations);
+      return;
+    }
+    void api.getConversations().then(setConversationsList).catch(() => setNotice("Unable to load conversations."));
+  }, [account?.id, loggedIn, authLoading]);
+
+  // Poll active conversations in real time while the chat page is open
+  useEffect(() => {
+    if (page !== "chat" || !loggedIn) return;
+    const timer = window.setInterval(() => {
+      void api.getConversations().then(setConversationsList).catch(() => {});
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [page, loggedIn]);
 
   // Sync hash routing with browser history (back/forward support)
   useEffect(() => {
@@ -415,12 +433,12 @@ export default function App() {
     productId: number,
     status: "active" | "reserved" | "sold",
   ) => {
-    const product = productsList.find((p) => p.id === productId);
-    if (!product) return;
-    const saved = await api.updateProduct({ ...product, adStatus: status });
-    setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? saved : p)),
-    );
+    const saved = await api.updateProductStatus(productId, status);
+    if (saved) {
+      setProductsList((prev) =>
+        prev.map((p) => (p.id === productId ? saved : p)),
+      );
+    }
     setNotice(
       status === "sold"
         ? "Listing marked as sold."
@@ -434,23 +452,53 @@ export default function App() {
     setProductsList((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, adStatus: "sold" } : p)),
     );
+    void api.markAsSold(productId).catch(() => {});
     setNotice("Order placed! Your purchase is protected by Buyer Protection.");
   };
 
-  const handleAddBid = (
+  const handleAddBid = async (
     productId: number,
-    bid: { id: string; bidderName: string; amount: number; time: string },
+    bid: { id: string; bidderName: string; amount: number; time: string; maxAmount?: number },
   ) => {
-    setProductsList((prev) =>
-      prev.map((p) => {
-        if (p.id !== productId) return p;
-        const currentBids = p.bids || [];
-        return {
-          ...p,
-          bids: [bid, ...currentBids],
-        };
-      }),
-    );
+    if (!loggedIn) {
+      setPage("login");
+      return;
+    }
+    try {
+      const saved = await api.addBid(productId, bid.amount, bid.bidderName, bid.maxAmount);
+      if (saved?.autoBidTriggered) {
+        const refreshed = await api.getProductById(productId);
+        if (refreshed) {
+          setProductsList((prev) => prev.map((p) => (p.id === productId ? refreshed : p)));
+        }
+        setNotice(
+          `Auto-bid adjusted the leading bid to €${saved.leadingBidAmount ?? saved.amount}.`,
+        );
+        return;
+      }
+      const savedBid = saved
+        ? {
+            id: saved.id,
+            bidderName: saved.bidderName,
+            amount: saved.amount,
+            time: saved.time,
+            status: saved.status as "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted" | undefined,
+            outbidNotificationSent: saved.outbidNotificationSent,
+          }
+        : bid;
+      setProductsList((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId) return p;
+          const nextBids = [savedBid, ...(p.bids || [])].sort((a, b) => b.amount - a.amount);
+          return { ...p, bids: nextBids };
+        }),
+      );
+      if (saved?.outbidNotificationSent) {
+        setNotice("Bid placed! The previous highest bidder has been notified by email.");
+      }
+    } catch {
+      setNotice("Unable to place bid right now.");
+    }
   };
 
   const handleStartChat = async (product: Product, initialMsg?: string) => {
@@ -461,7 +509,9 @@ export default function App() {
     try {
       const conversation = await api.startOrGetConversation(product);
       if (initialMsg) {
-        await api.sendMessage(conversation.id, initialMsg, "me");
+        const match = initialMsg.match(/I offer €\s*(\d+(?:[.,]\d{1,2})?)/i);
+        const offerAmount = match ? Number(match[1].replace(",", ".")) : undefined;
+        await api.sendMessage(conversation.id, initialMsg, "me", offerAmount);
       }
       const allConvs = await api.getConversations();
       setConversationsList(allConvs);
@@ -474,11 +524,39 @@ export default function App() {
 
   const handleSendMessage = async (convId: string, text: string) => {
     try {
-      await api.sendMessage(convId, text, "me");
+      const match = text.match(/I offer €\s*(\d+(?:[.,]\d{1,2})?)/i);
+      const offerAmount = match ? Number(match[1].replace(",", ".")) : undefined;
+      await api.sendMessage(convId, text, "me", offerAmount);
       const updated = await api.getConversations();
       setConversationsList(updated);
     } catch {
       setNotice("Unable to send the message.");
+    }
+  };
+
+  const handleAcceptOffer = async (convId: string, amount?: number) => {
+    try {
+      const updated = await api.updateOfferStatus(convId, "accepted", amount);
+      const allConvs = await api.getConversations();
+      setConversationsList(allConvs);
+      const refreshedProducts = await api.getProducts();
+      setProductsList(refreshedProducts);
+      if (updated?.acceptedPrice != null) {
+        setNotice(`Offer of €${updated.acceptedPrice} accepted and locked in the database.`);
+      }
+    } catch {
+      setNotice("Unable to accept offer right now.");
+    }
+  };
+
+  const handleRejectOffer = async (convId: string, amount?: number) => {
+    try {
+      await api.updateOfferStatus(convId, "rejected", amount);
+      const allConvs = await api.getConversations();
+      setConversationsList(allConvs);
+      setNotice("Offer declined.");
+    } catch {
+      setNotice("Unable to decline offer right now.");
     }
   };
 
@@ -580,6 +658,8 @@ export default function App() {
           onSelectConversation={setActiveConversationId}
           onSendMessage={handleSendMessage}
           onSelectProduct={handleSelectProduct}
+          onAcceptOffer={handleAcceptOffer}
+          onRejectOffer={handleRejectOffer}
         />
       );
     if (page === "sell")
@@ -601,6 +681,7 @@ export default function App() {
         <MyAdsPage
           setPage={setPage}
           products={productsList}
+          accountId={account?.id}
           onSelectProduct={handleSelectProduct}
           onDeleteProduct={handleDeleteProduct}
           onUpdateProduct={handleUpdateProduct}
@@ -719,7 +800,18 @@ export default function App() {
           onLogout={handleLogout}
         />
       )}
-      {content}
+      <Suspense
+        fallback={
+          <div className="shell page-loading" style={{ padding: "40px 0", minHeight: "50vh" }}>
+            <div
+              className="skeleton-image skeleton-shimmer"
+              style={{ maxWidth: "800px", margin: "0 auto", height: "180px", borderRadius: "16px" }}
+            />
+          </div>
+        }
+      >
+        {content}
+      </Suspense>
       {page === "home" && <Footer />}
       {page !== "sell" && (
         <MobileNav page={page} setPage={setPage} loggedIn={loggedIn} user={user} />

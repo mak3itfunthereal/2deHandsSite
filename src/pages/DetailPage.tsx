@@ -4,6 +4,7 @@ import { rawApiClient } from "../api";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
+import { getThumbnailUrl } from "../api/images";
 
 export default function DetailPage({
   setPage,
@@ -26,8 +27,8 @@ export default function DetailPage({
   onBuyProduct?: (productId: number) => void;
   onAddBid?: (
     productId: number,
-    bid: { id: string; bidderName: string; amount: number; time: string },
-  ) => void;
+    bid: { id: string; bidderName: string; amount: number; time: string; maxAmount?: number },
+  ) => Promise<void> | void;
 }) {
   const product = useMemo(() => {
     if (productId != null) {
@@ -42,6 +43,7 @@ export default function DetailPage({
     product?.priceAmount ? String(Math.round(product.priceAmount * 0.9)) : "100",
   );
   const [offerMessage, setOfferMessage] = useState("");
+  const [maxAutoBid, setMaxAutoBid] = useState("");
   const [toast, setToast] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [sellerResult, setSellerResult] = useState<{ id: number; profile?: SellerProfile; error?: string } | null>(null);
@@ -72,10 +74,19 @@ export default function DetailPage({
 
   const highestBid = useMemo(() => {
     if (!product?.bids || product.bids.length === 0) return 0;
-    return Math.max(...product.bids.map((b) => b.amount));
+    const validBids = product.bids.filter(
+      (b) => b.status !== "rejected" && b.status !== "declined" && b.status !== "retracted",
+    );
+    if (validBids.length === 0) return 0;
+    return Math.max(...validBids.map((b) => b.amount));
   }, [product?.bids]);
 
-  const itemPrice = product?.priceAmount || 100;
+  const acceptedBidAmount = useMemo(() => {
+    const accepted = product?.bids?.find((b) => b.status === "accepted");
+    return accepted?.amount;
+  }, [product?.bids]);
+
+  const itemPrice = acceptedBidAmount || product?.priceAmount || 100;
   const shippingCost = deliveryMethod === "shipping" ? 4.95 : 0;
   const buyerProtectionCost = 0.99;
   const totalAmount = (itemPrice + shippingCost + buyerProtectionCost).toFixed(2);
@@ -118,23 +129,27 @@ export default function DetailPage({
     setPage("chat");
   };
 
-  const handleSendOffer = () => {
+  const handleSendOffer = async () => {
     if (!product) return;
     const bidVal = Number(offerAmount) || 0;
+    const maxVal = Number(maxAutoBid);
     const msg = `I offer €${offerAmount}.${offerMessage ? ` ${offerMessage}` : ""}`;
+    setOffer(false);
+    setMaxAutoBid("");
     if (onAddBid && bidVal > 0) {
-      onAddBid(product.id, {
+      await onAddBid(product.id, {
         id: `bid-${Date.now()}`,
         bidderName: "You",
         amount: bidVal,
         time: "Just now",
+        ...(Number.isFinite(maxVal) && maxVal > bidVal ? { maxAmount: maxVal } : {}),
       });
     }
     if (onStartChat) {
       onStartChat(product, msg);
+    } else {
+      setPage("chat");
     }
-    setOffer(false);
-    setPage("chat");
   };
 
   const handleCheckoutConfirm = () => {
@@ -177,6 +192,10 @@ export default function DetailPage({
             <img
               src={currentImage}
               alt={product.title}
+              width={640}
+              height={480}
+              decoding="async"
+              fetchPriority="high"
               onError={(e) => {
                 e.currentTarget.src = FALLBACK_IMAGE;
               }}
@@ -195,8 +214,12 @@ export default function DetailPage({
                   type="button"
                 >
                   <img
-                    src={imgSrc}
+                    src={product.thumbnails?.[i] || getThumbnailUrl(imgSrc)}
                     alt=""
+                    width={80}
+                    height={60}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_IMAGE;
                     }}
@@ -211,6 +234,11 @@ export default function DetailPage({
           <div className="detail-labels">
             {product.top && <span className="top-tag">Featured listing</span>}
             <span className="condition">{product.state}</span>
+            {product.auctionEndAt && product.adStatus !== "sold" && (
+              <span className="condition">
+                Ends {new Date(product.auctionEndAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </span>
+            )}
           </div>
           <h1>{product.title}</h1>
           <p className="detail-location">
@@ -436,6 +464,18 @@ export default function DetailPage({
               })()}
             </div>
             <label>
+              Max auto-bid limit (optional)
+              <div className="offer-input">
+                <span>€</span>
+                <input
+                  value={maxAutoBid}
+                  onChange={(e) => setMaxAutoBid(e.target.value)}
+                  placeholder="Auto-raise up to..."
+                  type="number"
+                />
+              </div>
+            </label>
+            <label>
               Message (optional)
               <textarea
                 value={offerMessage}
@@ -468,7 +508,7 @@ export default function DetailPage({
                 {/* Product preview */}
                 <div className="checkout-product-preview">
                   <img
-                    src={product.image}
+                    src={product.thumbnail || product.image}
                     alt={product.title}
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_IMAGE;

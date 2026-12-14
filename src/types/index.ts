@@ -77,9 +77,12 @@ export type Product = {
   state: string;
   category: string;
   image: string;
+  thumbnail?: string;
   images?: string[];
+  thumbnails?: string[];
   description?: string;
   top?: boolean;
+  isBoosted?: boolean;
   /** End date (ISO) of a bought Top boost */
   topUntil?: string;
   lat: number;
@@ -92,6 +95,7 @@ export type Product = {
   isUserAd?: boolean;
   calculatedDistance?: number;
   adStatus?: "active" | "reserved" | "sold";
+  auctionEndAt?: string | null;
   allowsShipping?: boolean;
   allowsPickup?: boolean;
   allowsOffers?: boolean;
@@ -105,7 +109,11 @@ export type Product = {
     bidderName: string;
     amount: number;
     time: string;
-    status?: "pending" | "accepted" | "declined";
+    status?: "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted";
+    outbidNotificationSent?: boolean;
+    autoBidTriggered?: boolean;
+    leadingBidAmount?: number;
+    maxAmount?: number;
   }>;
 };
 
@@ -114,6 +122,7 @@ export type ChatMessage = {
   sender: "me" | "them";
   text: string;
   time: string;
+  offerAmount?: number;
 };
 
 export type Conversation = {
@@ -127,5 +136,8 @@ export type Conversation = {
   msg: string;
   time: string;
   unread?: number;
+  isSeller?: boolean;
+  acceptedPrice?: number | null;
+  offerStatus?: "none" | "pending" | "accepted" | "rejected";
   messages: ChatMessage[];
 };

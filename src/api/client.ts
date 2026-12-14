@@ -1,3 +1,4 @@
+import type { UploadImagesResponse } from "./images";
 import type { Account, AuthSession, Category, Conversation, Product, SellerProfile, UserProfile } from "../types";
 
 function isProfile(value: UserProfile): boolean {
@@ -31,6 +32,7 @@ export type ProductFilterParams = {
   minPrice?: number;
   maxPrice?: number;
   state?: string;
+  sort?: string;
 };
 
 export function createApiClient(
@@ -91,6 +93,17 @@ export function createApiClient(
   return {
     request,
 
+    // Health Check / System Status API
+    checkHealth: () =>
+      request<{
+        status: string;
+        server?: string;
+        timestamp?: string;
+        uptime?: string;
+        version?: string;
+        checks?: Array<{ name: string; status: string }>;
+      }>("health", { method: "GET" }),
+
     login: (email: string, password: string) =>
       request<AuthSession>("accounts/login", {
         method: "POST",
@@ -144,6 +157,7 @@ export function createApiClient(
       if (params?.minPrice != null) search.set("minPrice", String(params.minPrice));
       if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice));
       if (params?.state) search.set("state", params.state);
+      if (params?.sort) search.set("sort", params.sort);
       const queryStr = search.toString();
       return request<Product[]>(`products${queryStr ? `?${queryStr}` : ""}`, { method: "GET" });
     },
@@ -163,8 +177,62 @@ export function createApiClient(
         body: JSON.stringify(product),
       }),
 
-    deleteProduct: (id: number | string) =>
-      request<{ success: boolean }>(`products/${id}`, { method: "DELETE" }),
+    deleteProduct: (id: number | string, permanent = false) =>
+      request<{ success: boolean; softDeleted?: boolean; status?: string }>(
+        `products/${id}${permanent ? "?permanent=true" : ""}`,
+        { method: "DELETE" },
+      ),
+
+    softDeleteProduct: (id: number | string) =>
+      request<{ success: boolean; softDeleted: boolean; status: string }>(
+        `products/${id}/soft-delete`,
+        { method: "PATCH" },
+      ),
+
+    markAsSold: (id: number | string) =>
+      request<Product>(`products/${id}/sold`, { method: "PATCH" }),
+
+    boostProduct: (id: number | string, boosted = true) =>
+      request<Product>(`products/${id}/boost`, {
+        method: "PATCH",
+        body: JSON.stringify({ boosted }),
+      }),
+
+    updateProductStatus: (
+      id: number | string,
+      status: "active" | "reserved" | "sold" | "archived" | "draft",
+    ) =>
+      request<Product>(`products/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+
+    addBid: (productId: number | string, amount: number, bidderName?: string, maxAmount?: number) =>
+      request<{
+        id: string;
+        bidderName: string;
+        amount: number;
+        time: string;
+        status?: string;
+        outbidNotificationSent?: boolean;
+        autoBidTriggered?: boolean;
+        leadingBidAmount?: number;
+      }>(`products/${productId}/bids`, {
+        method: "POST",
+        body: JSON.stringify({ amount, bidderName, ...(maxAmount != null ? { maxAmount } : {}) }),
+      }),
+
+    // Media / Photo Upload API
+    uploadImages: (files: File[]) => {
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append("files", file);
+      }
+      return request<UploadImagesResponse>("images/upload", {
+        method: "POST",
+        body: formData,
+      });
+    },
 
     // Conversations / Chat API
     getConversations: () => request<Conversation[]>("conversations", { method: "GET" }),
@@ -172,10 +240,29 @@ export function createApiClient(
     getConversationById: (id: string) =>
       request<Conversation>(`conversations/${id}`, { method: "GET" }),
 
-    sendMessage: (conversationId: string, message: { text: string; sender?: "me" | "them" }) =>
+    startConversation: (listingId: number, initialMessage?: string, offerAmount?: number) =>
+      request<Conversation>("conversations", {
+        method: "POST",
+        body: JSON.stringify({ listingId, initialMessage, offerAmount }),
+      }),
+
+    sendMessage: (
+      conversationId: string,
+      message: { text: string; sender?: "me" | "them"; offerAmount?: number },
+    ) =>
       request<Conversation>(`conversations/${conversationId}/messages`, {
         method: "POST",
         body: JSON.stringify(message),
+      }),
+
+    updateOfferStatus: (
+      conversationId: string,
+      status: "accepted" | "rejected",
+      amount?: number,
+    ) =>
+      request<Conversation>(`conversations/${conversationId}/offer`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, amount }),
       }),
 
     // User / Account API
