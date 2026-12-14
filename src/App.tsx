@@ -417,11 +417,29 @@ export default function App() {
     );
   };
 
-  const handleBuyProduct = (productId: number) => {
+  const markProductSold = (productId: number) => {
+    const product = productsList.find((item) => item.id === productId);
+    if (product) {
+      api.cacheProductLocally({ ...product, adStatus: "sold" });
+    }
     setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, adStatus: "sold" } : p)),
+      prev.map((item) => (item.id === productId ? { ...item, adStatus: "sold" } : item)),
     );
-    setNotice("Order placed! Your purchase is protected by Buyer Protection.");
+  };
+
+  const handleBuyProduct = async (productId: number) => {
+    try {
+      const order = await rawApiClient.createOrder(productId);
+      markProductSold(productId);
+      setNotice("Order placed. The listing has been marked as sold.");
+      return order;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        markProductSold(productId);
+        setNotice("This listing has already been sold.");
+      }
+      throw error;
+    }
   };
 
   const handleSubmitReview = () => {

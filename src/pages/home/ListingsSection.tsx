@@ -52,6 +52,7 @@ export function ListingsSection({
                   }}
                 />
                 {product.top && <span className="top-tag">Featured</span>}
+                {product.adStatus === "sold" && <span className="sold-tag">Sold</span>}
                 <button
                   aria-label={
                     favorites.has(product.id)

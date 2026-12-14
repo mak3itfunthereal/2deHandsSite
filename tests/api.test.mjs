@@ -43,6 +43,30 @@ test("createApiClient handles createProduct POST request", async () => {
   assert.ok(body.includes("Nieuwe Fiets"));
 });
 
+test("createApiClient creates an authenticated order for a listing", async () => {
+  let requestedUrl = "";
+  let requestOptions;
+  const client = createApiClient("/api", async (url, options) => {
+    requestedUrl = String(url);
+    requestOptions = options;
+    return {
+      ok: true,
+      text: async () => JSON.stringify({ id: 17, listingId: 99, status: "pending" }),
+    };
+  }, {
+    getToken: () => "buyer-token",
+    onUnauthorized: () => {},
+  });
+
+  const order = await client.createOrder(99);
+
+  assert.equal(requestedUrl, "/api/orders");
+  assert.equal(requestOptions.method, "POST");
+  assert.equal(requestOptions.headers.get("Authorization"), "Bearer buyer-token");
+  assert.deepEqual(JSON.parse(requestOptions.body), { listingId: 99 });
+  assert.deepEqual(order, { id: 17, listingId: 99, status: "pending" });
+});
+
 test("createApiClient submits an authenticated listing report", async () => {
   let requestedUrl = "";
   let requestOptions;

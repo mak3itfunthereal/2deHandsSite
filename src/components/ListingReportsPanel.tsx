@@ -39,6 +39,7 @@ export default function ListingReportsPanel({
     setLoading(true);
     setError("");
     try {
+      // Fetch the reports that admins can review.
       const result = await rawApiClient.getListingReports();
       if (!Array.isArray(result)) throw new Error("API returned an invalid report list.");
       setReports(result);
@@ -62,6 +63,7 @@ export default function ListingReportsPanel({
       return;
     }
 
+    // Save the admin's response and reflect the review/email result in the report list.
     setBusyReportId(reportId);
     setError("");
     setNotice("");

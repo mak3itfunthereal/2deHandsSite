@@ -5,6 +5,7 @@ import type {
   IdentityVerificationStatus,
   ListingReport,
   ListingReportReason,
+  MarketplaceOrder,
   Product,
   UserProfile,
 } from "../types";
@@ -216,6 +217,12 @@ export function createApiClient(
         `reports/${reportId}/review`,
         { method: "POST", body: JSON.stringify({ reviewMessage }) },
       ),
+
+    createOrder: (listingId: number) =>
+      request<MarketplaceOrder>("orders", {
+        method: "POST",
+        body: JSON.stringify({ listingId }),
+      }),
 
     // Conversations / Chat API
     getConversations: () => request<Conversation[]>("conversations", { method: "GET" }),

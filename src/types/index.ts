@@ -75,6 +75,12 @@ export type ListingReport = {
   reviewEmailSent: boolean;
 };
 
+export type MarketplaceOrder = {
+  id: number;
+  listingId: number;
+  status: "pending";
+};
+
 export type ConsentPreferences = {
   personalization: boolean;
   location: boolean;

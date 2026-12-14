@@ -142,6 +142,11 @@ export const api = {
     return product;
   },
 
+  cacheProductLocally(product: Product): void {
+    const current = getLocalProducts();
+    saveLocalProducts(current.map((p) => (p.id === product.id ? product : p)));
+  },
+
   async deleteProduct(id: number | string): Promise<boolean> {
     if (API_BASE_URL) {
       try {

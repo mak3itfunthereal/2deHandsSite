@@ -28,6 +28,7 @@ export function ProductCard({
           }}
         />
         {isTopActive(item) && <span className="top-tag">Top</span>}
+        {item.adStatus === "sold" && <span className="sold-tag">Sold</span>}
       </button>
       <button
         className={`heart-btn ${favorite ? "liked" : ""}`}
