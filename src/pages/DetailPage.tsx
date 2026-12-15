@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ListingReportReason, MarketplaceOrder, Page, Product } from "../types";
+import type { ListingReportReason, MarketplaceOrder, Page, Product, SellerProfile } from "../types";
 import { products as defaultProducts } from "../utils/marketplace";
 import { Icon, ProductGrid, RowTitle } from "../components/ui";
 import { FALLBACK_IMAGE } from "../components/ProductCard";
 import { getReviewSummary, reviewErrorMessage } from "../utils/reviews";
 import { reviewApi, useSellerReviews } from "../hooks/useSellerReviews";
 import { ApiError } from "../api/client";
+import { rawApiClient } from "../api";
+import { getThumbnailUrl } from "../api/images";
 
 function listingReportErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -26,12 +28,6 @@ function checkoutErrorMessage(error: unknown) {
   if (error.status === 409) return "This listing has already been sold.";
   return "We couldn't place the order. Please try again.";
 }
-import type { Page, Product, SellerProfile } from "../types";
-import { rawApiClient } from "../api";
-import { products as defaultProducts } from "../utils/marketplace";
-import { Icon, ProductGrid, RowTitle } from "../components/ui";
-import { FALLBACK_IMAGE } from "../components/ProductCard";
-import { getThumbnailUrl } from "../api/images";
 
 export default function DetailPage({
   setPage,
@@ -128,15 +124,6 @@ export default function DetailPage({
   const sellerName = product?.sellerName || "Seller 1";
   const sellerReviews = useSellerReviews(product?.sellerId);
   const reviewSummary = getReviewSummary(sellerReviews.reviews);
-  const acceptedBidAmount = useMemo(() => {
-    const accepted = product?.bids?.find((b) => b.status === "accepted");
-    return accepted?.amount;
-  }, [product?.bids]);
-
-  const itemPrice = acceptedBidAmount || product?.priceAmount || 100;
-  const shippingCost = deliveryMethod === "shipping" ? 4.95 : 0;
-  const buyerProtectionCost = 0.99;
-  const totalAmount = (itemPrice + shippingCost + buyerProtectionCost).toFixed(2);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

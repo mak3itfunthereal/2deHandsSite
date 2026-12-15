@@ -59,8 +59,6 @@ export default function SettingsPage({
   const [identityUploadSuccess, setIdentityUploadSuccess] = useState("");
   const [identityUploading, setIdentityUploading] = useState(false);
   const identityFileInput = useRef<HTMLInputElement>(null);
-  const [cityDraft, setCityDraft] = useState(location?.city || "City 1");
-  const [bioDraft, setBioDraft] = useState("Active member of the platform.");
   const [savingProfile, setSavingProfile] = useState(false);
   const [saveError, setSaveError] = useState("");
 
@@ -159,7 +157,7 @@ export default function SettingsPage({
         identityVerificationStatus: result.status,
       };
       setProfileDraft(updatedProfile);
-      onUserChange(updatedProfile);
+      onRetryProfile();
       setIdentityDocumentFile(null);
       if (identityFileInput.current) identityFileInput.current.value = "";
       setIdentityUploadSuccess("Your ID image was submitted for review.");
@@ -277,11 +275,12 @@ export default function SettingsPage({
 
           {/* TAB: PROFILE */}
           {section === "Profile" && (
-            <form id="profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
-              {profileLoading && <p role="status">Loading your profile...</p>}
-              {profileError && <p role="alert">{profileError} <button type="button" onClick={onRetryProfile}>Retry</button></p>}
-              <fieldset className="settings-form profile-fields" disabled={profileLoading || !!profileError || savingProfile}
-                onChange={() => { setSaved(false); setSaveError(""); }}>
+            <>
+              <form id="profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
+                {profileLoading && <p role="status">Loading your profile...</p>}
+                {profileError && <p role="alert">{profileError} <button type="button" onClick={onRetryProfile}>Retry</button></p>}
+                <fieldset className="settings-form profile-fields" disabled={profileLoading || !!profileError || savingProfile}
+                  onChange={() => { setSaved(false); setSaveError(""); }}>
               <div className="avatar-setting">
                 <span className="profile-avatar-large">{userInitials(profileDraft)}</span>
               </div>
@@ -353,6 +352,8 @@ export default function SettingsPage({
                   placeholder="Tell us about yourself, your reliability, or what you're looking for..."
                 />
               </label>
+                </fieldset>
+              </form>
 
               <section className="identity-verification-panel" aria-labelledby="identity-verification-title">
                 <div>
@@ -427,9 +428,7 @@ export default function SettingsPage({
                   </>
                 )}
               </section>
-            </div>
-              </fieldset>
-            </form>
+            </>
           )}
 
           {/* TAB: NOTIFICATIONS */}

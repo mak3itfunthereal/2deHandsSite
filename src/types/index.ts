@@ -136,7 +136,6 @@ export type Product = {
   lat: number;
   lon: number;
   sellerName?: string;
-  sellerId?: number;
   sellerInitials?: string;
   sellerVerified?: boolean;
   createdAt?: string;

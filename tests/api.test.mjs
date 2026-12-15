@@ -130,9 +130,6 @@ test("admin listing report requests use authenticated list and review endpoints"
   assert.deepEqual(result, { status: "reviewed", notificationSent: false });
 });
 
-test("deleteCurrentAccount sends an authenticated DELETE request with the leaving reason", async () => {
-  let requestedUrl = "";
-  let requestOptions;
 test("profile requests authenticate, send edits, and return the saved profile", async () => {
   const calls = [];
   const profile = { firstName: "Ada", lastName: "Lovelace", email: "ada@example.test", phone: "", city: "London", bio: "Hello" };
