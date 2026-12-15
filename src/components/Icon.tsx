@@ -25,6 +25,7 @@ export type IconName =
   | "check"
   | "package"
   | "share"
+  | "flag"
   | "arrow"
   | "bag";
 
@@ -132,6 +133,12 @@ const paths: Record<IconName, ReactNode> = {
       <circle cx="6" cy="12" r="3" />
       <circle cx="18" cy="19" r="3" />
       <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M5 21V5" />
+      <path d="M5 5c5-4 9 4 14 0v11c-5 4-9-4-14 0" />
     </>
   ),
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,

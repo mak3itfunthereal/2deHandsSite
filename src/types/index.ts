@@ -19,12 +19,20 @@ export type Account = {
   isVerified: boolean;
   createdAt: string;
   role: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
 };
 
 export type AuthSession = {
   token: string;
   expiresAt: string;
 };
+
+export type IdentityVerificationStatus =
+  | "not_submitted"
+  | "pending"
+  | "verified"
+  | "rejected";
 
 export type UserProfile = {
   firstName: string;
@@ -34,6 +42,45 @@ export type UserProfile = {
   city?: string;
   bio?: string;
   avatar?: string;
+  identityVerificationStatus?: IdentityVerificationStatus;
+  identityDocumentUploadEnabled?: boolean;
+};
+
+export type Review = {
+  id: number;
+  orderId: number;
+  sellerId: number;
+  rating: number;
+  comment: string | null;
+  reviewerName: string;
+  createdAt: string;
+};
+
+export type SellerReviews = {
+  sellerId: number;
+  average: number;
+  count: number;
+  reviews: Review[];
+};
+
+export type ListingReportReason = "scam" | "fake" | "offensive";
+
+export type ListingReport = {
+  id: number;
+  listingId: number;
+  reporterId: number;
+  reporterName?: string;
+  reason: ListingReportReason;
+  status: "pending" | "reviewed";
+  createdAt: string;
+  reviewMessage?: string | null;
+  reviewEmailSent: boolean;
+};
+
+export type MarketplaceOrder = {
+  id: number;
+  listingId: number;
+  status: "pending";
 };
 
 export type SellerProfile = {
@@ -69,6 +116,7 @@ export type Category = {
 
 export type Product = {
   id: number;
+  sellerId?: number;
   title: string;
   price: string;
   priceAmount?: number;

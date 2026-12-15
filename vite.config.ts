@@ -8,6 +8,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      proxy: {
+        '/api': {
+          target: env.VITE_API_PROXY_TARGET || 'https://eindproject-meld.runasp.net',
+          changeOrigin: true,
+        },
       port: 5173,
       proxy: {
         '/health': {

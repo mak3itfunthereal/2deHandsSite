@@ -1,5 +1,17 @@
+import type {
+  Account,
+  AuthSession,
+  Category,
+  Conversation,
+  IdentityVerificationStatus,
+  ListingReport,
+  ListingReportReason,
+  MarketplaceOrder,
+  Product,
+  SellerProfile,
+  UserProfile,
+} from "../types";
 import type { UploadImagesResponse } from "./images";
-import type { Account, AuthSession, Category, Conversation, Product, SellerProfile, UserProfile } from "../types";
 
 function isProfile(value: UserProfile): boolean {
   return value != null && typeof value.firstName === "string" &&
@@ -34,6 +46,13 @@ export type ProductFilterParams = {
   state?: string;
   sort?: string;
 };
+
+const IDENTITY_VERIFICATION_STATUSES: IdentityVerificationStatus[] = [
+  "not_submitted",
+  "pending",
+  "verified",
+  "rejected",
+];
 
 export function createApiClient(
   baseUrl: string,
@@ -127,7 +146,33 @@ export function createApiClient(
           typeof account.role !== "string") {
         throw new Error("API returned an invalid account.");
       }
-      return account;
+      if (account.identityVerificationStatus !== undefined &&
+          !IDENTITY_VERIFICATION_STATUSES.includes(account.identityVerificationStatus)) {
+        throw new Error("API returned an invalid identity verification status.");
+      }
+      if (account.identityDocumentUploadEnabled !== undefined &&
+          typeof account.identityDocumentUploadEnabled !== "boolean") {
+        throw new Error("API returned an invalid identity upload setting.");
+      }
+      return {
+        ...account,
+        identityVerificationStatus: account.identityVerificationStatus ?? "not_submitted",
+        identityDocumentUploadEnabled: account.identityDocumentUploadEnabled ?? false,
+      };
+    },
+
+    uploadIdentityDocument: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await request<{ status: IdentityVerificationStatus }>(
+        "accounts/me/identity-document",
+        { method: "POST", body: formData },
+      );
+      if (!result || !IDENTITY_VERIFICATION_STATUSES.includes(result.status) ||
+          result.status !== "pending") {
+        throw new Error("API returned an invalid ID upload status.");
+      }
+      return result;
     },
 
     forgotPassword: (email: string) =>
@@ -233,6 +278,26 @@ export function createApiClient(
         body: formData,
       });
     },
+
+    createListingReport: (listingId: number, reason: ListingReportReason) =>
+      request<ListingReport>("reports", {
+        method: "POST",
+        body: JSON.stringify({ listingId, reason }),
+      }),
+
+    getListingReports: () => request<ListingReport[]>("reports", { method: "GET" }),
+
+    markListingReportReviewed: (reportId: number, reviewMessage: string) =>
+      request<{ status: "reviewed"; notificationSent: boolean }>(
+        `reports/${reportId}/review`,
+        { method: "POST", body: JSON.stringify({ reviewMessage }) },
+      ),
+
+    createOrder: (listingId: number) =>
+      request<MarketplaceOrder>("orders", {
+        method: "POST",
+        body: JSON.stringify({ listingId }),
+      }),
 
     // Conversations / Chat API
     getConversations: () => request<Conversation[]>("conversations", { method: "GET" }),

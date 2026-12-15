@@ -6,6 +6,7 @@ import type {
   Category,
   Conversation,
   LocationPreference,
+  ListingReportReason,
   Page,
   Product,
   UserProfile,
@@ -168,7 +169,13 @@ export default function App() {
     rawApiClient.getCurrentAccount(session.token).then((current) => {
       if (!active) return;
       setAccount(current);
-      setUser({ firstName: current.username, lastName: "", email: current.email });
+      setUser({
+        firstName: current.username,
+        lastName: "",
+        email: current.email,
+        identityVerificationStatus: current.identityVerificationStatus,
+        identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+      });
       setAuthLoading(false);
       void rawApiClient.getUserProfile().then((profile) => {
         if (active) setUser(profile);
@@ -448,12 +455,37 @@ export default function App() {
     );
   };
 
-  const handleBuyProduct = (productId: number) => {
+  const markProductSold = (productId: number) => {
+    const product = productsList.find((item) => item.id === productId);
+    if (product) {
+      api.cacheProductLocally({ ...product, adStatus: "sold" });
+    }
     setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, adStatus: "sold" } : p)),
+      prev.map((item) => (item.id === productId ? { ...item, adStatus: "sold" } : item)),
     );
-    void api.markAsSold(productId).catch(() => {});
-    setNotice("Order placed! Your purchase is protected by Buyer Protection.");
+  };
+
+  const handleBuyProduct = async (productId: number) => {
+    try {
+      const order = await rawApiClient.createOrder(productId);
+      markProductSold(productId);
+      setNotice("Order placed. The listing has been marked as sold.");
+      return order;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        markProductSold(productId);
+        setNotice("This listing has already been sold.");
+      }
+      throw error;
+    }
+  };
+
+  const handleSubmitReview = () => {
+    setNotice("Thank you for reviewing the seller.");
+  };
+
+  const handleReportListing = async (listingId: number, reason: ListingReportReason) => {
+    await rawApiClient.createListingReport(listingId, reason);
   };
 
   const handleAddBid = async (
@@ -590,9 +622,15 @@ export default function App() {
     const nextSession = await rawApiClient.login(email, password);
     const current = await rawApiClient.getCurrentAccount(nextSession.token);
     saveSession(nextSession);
+    setUser({
+      firstName: current.username,
+      lastName: "",
+      email: current.email,
+      identityVerificationStatus: current.identityVerificationStatus,
+      identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
+    });
     setProfileLoading(true);
     setProfileError("");
-    setUser({ firstName: current.username, lastName: "", email: current.email });
     setAccount(current);
     setAuthError("");
     setSession(nextSession);
@@ -647,6 +685,9 @@ export default function App() {
           onSelectProduct={handleSelectProduct}
           onBuyProduct={handleBuyProduct}
           onAddBid={handleAddBid}
+          onSubmitReview={handleSubmitReview}
+          isLoggedIn={loggedIn}
+          onReportListing={handleReportListing}
         />
       );
     if (page === "chat")
