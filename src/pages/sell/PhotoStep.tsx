@@ -1,22 +1,29 @@
 import { useRef, useState } from "react";
 import { Icon } from "../../components/ui";
+import { api } from "../../api";
+import { ApiError } from "../../api/client";
+import { getThumbnailUrl } from "../../api/images";
 import { fileToResizedDataUrl } from "../../utils/images";
 import { MAX_PHOTOS } from "../../utils/sellForm";
 
 /**
  * Step 1 of the sell form: upload photos.
  * - Click the zone (or press Enter/Space on it) or drag photos onto it
+ * - Uploads files to the backend media service, which compresses them safely and generates thumbnails
+ * - Falls back smoothly to local resize when offline
  * - Up to MAX_PHOTOS photos; the first one is the main photo
- * - Each photo can be removed or made the main photo
  */
 export function PhotoStep({
   photos,
   onChange,
   error,
+  compact = false,
 }: {
   photos: string[];
   onChange: (photos: string[]) => void;
   error?: string;
+  /** Hide the intro text and photo tip (used in the edit listing pop-up) */
+  compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -42,7 +49,25 @@ export function PhotoStep({
       images.length > spaceLeft ? `You can add at most ${MAX_PHOTOS} photos.` : "",
     );
     try {
-      const urls = await Promise.all(toAdd.map((f) => fileToResizedDataUrl(f)));
+      let urls: string[];
+      try {
+        const uploaded = await api.uploadImages(toAdd);
+        urls = uploaded.images.map((img) => img.url);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 400) {
+          let serverMsg = "Uploaded photo was rejected by server security checks.";
+          try {
+            const parsed = JSON.parse(err.responseBody) as { message?: string };
+            if (parsed.message) serverMsg = parsed.message;
+          } catch {
+            // use default message
+          }
+          setUploadError(serverMsg);
+          return;
+        }
+        // Fallback when backend server is unreachable offline
+        urls = await Promise.all(toAdd.map((f) => fileToResizedDataUrl(f)));
+      }
       onChange([...photos, ...urls]);
     } catch {
       setUploadError("One of the photos could not be read. Try another file.");
@@ -62,12 +87,14 @@ export function PhotoStep({
 
   return (
     <>
-      <p className="lead">Good photos sell faster. Add up to {MAX_PHOTOS} photos.</p>
+      {!compact && (
+        <p className="lead">Good photos sell faster. Add up to {MAX_PHOTOS} photos.</p>
+      )}
 
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/gif"
         multiple
         hidden
         onChange={(e) => {
@@ -133,9 +160,9 @@ export function PhotoStep({
               : "Click or drag photos here"}
         </h3>
         <p>
-          JPG or PNG · {photos.length} / {MAX_PHOTOS} photos
+          JPG, PNG or WebP · {photos.length} / {MAX_PHOTOS} photos
         </p>
-        {busy && <small>Processing photos…</small>}
+        {busy && <small>Compressing and uploading photos…</small>}
       </div>
 
       {(error || uploadError) && (
@@ -148,7 +175,12 @@ export function PhotoStep({
         <ul className="photo-preview" aria-label="Added photos">
           {photos.map((src, index) => (
             <li key={`${index}-${src.slice(-16)}`}>
-              <img src={src} alt={index === 0 ? "Main photo" : `Photo ${index + 1}`} />
+              <img
+                src={getThumbnailUrl(src)}
+                alt={index === 0 ? "Main photo" : `Photo ${index + 1}`}
+                loading="lazy"
+                decoding="async"
+              />
               {index === 0 ? (
                 <span>Main photo</span>
               ) : (
@@ -174,10 +206,12 @@ export function PhotoStep({
         </ul>
       )}
 
-      <div className="tip">
-        <b>Photo tip</b>
-        <p>Use daylight and photograph your item from several angles.</p>
-      </div>
+      {!compact && (
+        <div className="tip">
+          <b>Photo tip</b>
+          <p>Use daylight and photograph your item from several angles.</p>
+        </div>
+      )}
     </>
   );
 }

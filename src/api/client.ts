@@ -1,14 +1,25 @@
 import type {
   Account,
   AuthSession,
+  Category,
   Conversation,
   IdentityVerificationStatus,
   ListingReport,
   ListingReportReason,
   MarketplaceOrder,
   Product,
+  SellerProfile,
   UserProfile,
 } from "../types";
+import type { UploadImagesResponse } from "./images";
+
+function isProfile(value: UserProfile): boolean {
+  return value != null && typeof value.firstName === "string" &&
+    typeof value.lastName === "string" && typeof value.email === "string" &&
+    (value.phone === undefined || typeof value.phone === "string") &&
+    (value.city === undefined || typeof value.city === "string") &&
+    (value.bio === undefined || typeof value.bio === "string");
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -33,6 +44,7 @@ export type ProductFilterParams = {
   minPrice?: number;
   maxPrice?: number;
   state?: string;
+  sort?: string;
 };
 
 const IDENTITY_VERIFICATION_STATUSES: IdentityVerificationStatus[] = [
@@ -64,7 +76,7 @@ export function createApiClient(
       "accounts/forgot-password",
       "accounts/reset-password",
     ].includes(path);
-    const storedToken = publicAccountRequest ? null : auth.getToken();
+    const storedToken = publicAccountRequest || /^sellers\/\d+$/.test(path) ? null : auth.getToken();
     if (storedToken && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${storedToken}`);
     }
@@ -99,6 +111,17 @@ export function createApiClient(
 
   return {
     request,
+
+    // Health Check / System Status API
+    checkHealth: () =>
+      request<{
+        status: string;
+        server?: string;
+        timestamp?: string;
+        uptime?: string;
+        version?: string;
+        checks?: Array<{ name: string; status: string }>;
+      }>("health", { method: "GET" }),
 
     login: (email: string, password: string) =>
       request<AuthSession>("accounts/login", {
@@ -152,12 +175,6 @@ export function createApiClient(
       return result;
     },
 
-    deleteCurrentAccount: (reason?: string) =>
-      request<void>("accounts/me", {
-        method: "DELETE",
-        body: JSON.stringify({ reason }),
-      }),
-
     forgotPassword: (email: string) =>
       request<{ message: string }>("accounts/forgot-password", {
         method: "POST",
@@ -169,6 +186,9 @@ export function createApiClient(
         method: "POST",
         body: JSON.stringify({ token, newPassword }),
       }),
+
+    // Categories API
+    getCategories: () => request<Category[]>("categories", { method: "GET" }),
 
     // Products API
     getProducts: (params?: ProductFilterParams) => {
@@ -182,6 +202,7 @@ export function createApiClient(
       if (params?.minPrice != null) search.set("minPrice", String(params.minPrice));
       if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice));
       if (params?.state) search.set("state", params.state);
+      if (params?.sort) search.set("sort", params.sort);
       const queryStr = search.toString();
       return request<Product[]>(`products${queryStr ? `?${queryStr}` : ""}`, { method: "GET" });
     },
@@ -201,8 +222,62 @@ export function createApiClient(
         body: JSON.stringify(product),
       }),
 
-    deleteProduct: (id: number | string) =>
-      request<{ success: boolean }>(`products/${id}`, { method: "DELETE" }),
+    deleteProduct: (id: number | string, permanent = false) =>
+      request<{ success: boolean; softDeleted?: boolean; status?: string }>(
+        `products/${id}${permanent ? "?permanent=true" : ""}`,
+        { method: "DELETE" },
+      ),
+
+    softDeleteProduct: (id: number | string) =>
+      request<{ success: boolean; softDeleted: boolean; status: string }>(
+        `products/${id}/soft-delete`,
+        { method: "PATCH" },
+      ),
+
+    markAsSold: (id: number | string) =>
+      request<Product>(`products/${id}/sold`, { method: "PATCH" }),
+
+    boostProduct: (id: number | string, boosted = true) =>
+      request<Product>(`products/${id}/boost`, {
+        method: "PATCH",
+        body: JSON.stringify({ boosted }),
+      }),
+
+    updateProductStatus: (
+      id: number | string,
+      status: "active" | "reserved" | "sold" | "archived" | "draft",
+    ) =>
+      request<Product>(`products/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+
+    addBid: (productId: number | string, amount: number, bidderName?: string, maxAmount?: number) =>
+      request<{
+        id: string;
+        bidderName: string;
+        amount: number;
+        time: string;
+        status?: string;
+        outbidNotificationSent?: boolean;
+        autoBidTriggered?: boolean;
+        leadingBidAmount?: number;
+      }>(`products/${productId}/bids`, {
+        method: "POST",
+        body: JSON.stringify({ amount, bidderName, ...(maxAmount != null ? { maxAmount } : {}) }),
+      }),
+
+    // Media / Photo Upload API
+    uploadImages: (files: File[]) => {
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append("files", file);
+      }
+      return request<UploadImagesResponse>("images/upload", {
+        method: "POST",
+        body: formData,
+      });
+    },
 
     createListingReport: (listingId: number, reason: ListingReportReason) =>
       request<ListingReport>("reports", {
@@ -230,19 +305,59 @@ export function createApiClient(
     getConversationById: (id: string) =>
       request<Conversation>(`conversations/${id}`, { method: "GET" }),
 
-    sendMessage: (conversationId: string, message: { text: string; sender?: "me" | "them" }) =>
+    startConversation: (listingId: number, initialMessage?: string, offerAmount?: number) =>
+      request<Conversation>("conversations", {
+        method: "POST",
+        body: JSON.stringify({ listingId, initialMessage, offerAmount }),
+      }),
+
+    sendMessage: (
+      conversationId: string,
+      message: { text: string; sender?: "me" | "them"; offerAmount?: number },
+    ) =>
       request<Conversation>(`conversations/${conversationId}/messages`, {
         method: "POST",
         body: JSON.stringify(message),
       }),
 
-    // User / Account API
-    getUserProfile: () => request<UserProfile>("user/profile", { method: "GET" }),
+    updateOfferStatus: (
+      conversationId: string,
+      status: "accepted" | "rejected",
+      amount?: number,
+    ) =>
+      request<Conversation>(`conversations/${conversationId}/offer`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, amount }),
+      }),
 
-    updateUserProfile: (profile: Partial<UserProfile>) =>
-      request<UserProfile>("user/profile", {
+    // User / Account API
+    getUserProfile: async () => {
+      const profile = await request<UserProfile>("user/profile", { method: "GET" });
+      if (!isProfile(profile)) throw new Error("API returned an invalid profile.");
+      return profile;
+    },
+
+    updateUserProfile: async (profile: UserProfile) => {
+      const updated = await request<UserProfile>("user/profile", {
         method: "PUT",
         body: JSON.stringify(profile),
-      }),
+      });
+      if (!isProfile(updated)) throw new Error("API returned an invalid profile.");
+      return updated;
+    },
+
+    getSellerProfile: async (id: number) => {
+      if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid seller ID.");
+      const seller = await request<SellerProfile>(`sellers/${id}`, { method: "GET" });
+      if (!seller || typeof seller.name !== "string" || typeof seller.isVerified !== "boolean" ||
+          typeof seller.joinedAt !== "string" || !Number.isFinite(Date.parse(seller.joinedAt)) ||
+          typeof seller.city !== "string" || typeof seller.bio !== "string" ||
+          (seller.rating !== null && (typeof seller.rating !== "number" ||
+            !Number.isFinite(seller.rating) || seller.rating < 0 || seller.rating > 5)) ||
+          !Number.isSafeInteger(seller.reviewCount) || seller.reviewCount < 0) {
+        throw new Error("API returned an invalid seller profile.");
+      }
+      return seller;
+    },
   };
 }

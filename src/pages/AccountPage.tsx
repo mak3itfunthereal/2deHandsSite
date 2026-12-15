@@ -31,7 +31,7 @@ export default function AccountPage({
   toggle,
   user,
   account,
-  location,
+  profileError,
   products = defaultProducts,
   onSelectProduct,
 }: {
@@ -40,7 +40,7 @@ export default function AccountPage({
   toggle: (id: number) => void;
   user: UserProfile;
   account: Account | null;
-  location?: LocationPreference;
+  profileError?: string;
   products?: Product[];
   onSelectProduct?: (productId: number) => void;
 }) {
@@ -49,8 +49,12 @@ export default function AccountPage({
   const [priceAlerts, setPriceAlerts] = useState(true);
 
   const favoritedProducts = products.filter((p) => favorites.has(p.id));
-  const myAds = products.filter((p) => p.isUserAd || p.id === 1);
   const profileReviews = getReviewSummary(useSellerReviews(account?.id).reviews);
+  const myAds = products.filter((p) =>
+    account?.id != null
+      ? p.sellerId === account.id || p.isUserAd
+      : p.isUserAd || p.id === 1,
+  );
 
   return (
     <main className="shell account-page">
@@ -61,9 +65,11 @@ export default function AccountPage({
           <div>
             <h1>{userFullName(user)}</h1>
             <p>
-              <Icon name="pin" size={15} /> {location?.city || "City 1"}
-              {account && ` · Member since ${new Date(account.createdAt).getFullYear()}`}
+              {user.city && <><Icon name="pin" size={15} /> {user.city} · </>}
+              {account && `Member since ${new Date(account.createdAt).getFullYear()}`}
             </p>
+            {user.bio && <p>{user.bio}</p>}
+            {profileError && <p role="alert">{profileError}</p>}
             <span className="verified">
               <Icon name="check" size={13} /> {account?.isVerified ? "Account verified" : "Account not verified"}
             </span>

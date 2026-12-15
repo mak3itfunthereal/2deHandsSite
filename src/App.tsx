@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type {
   ConsentPreferences,
   Account,
   AuthSession,
+  Category,
   Conversation,
   LocationPreference,
   ListingReportReason,
@@ -11,6 +12,7 @@ import type {
   UserProfile,
 } from "./types";
 import {
+  categories as defaultCategories,
   distanceBetween,
   initialConversations,
   loadStoredLocation,
@@ -22,16 +24,16 @@ import { api, rawApiClient } from "./api";
 import { ApiError } from "./api/client";
 import { clearSession, getStoredSession, saveSession, SESSION_KEY } from "./api/session";
 import HomePage from "./pages/HomePage";
-import SearchPage from "./pages/SearchPage";
-import DetailPage from "./pages/DetailPage";
-import ChatPage from "./pages/ChatPage";
-import SellPage from "./pages/SellPage";
-import AccountPage from "./pages/AccountPage";
-import MyAdsPage from "./pages/MyAdsPage";
-import SettingsPage from "./pages/SettingsPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import PasswordRecoveryPage from "./pages/PasswordRecoveryPage";
+const SearchPage = lazy(() => import("./pages/SearchPage"));
+const DetailPage = lazy(() => import("./pages/DetailPage"));
+const ChatPage = lazy(() => import("./pages/ChatPage"));
+const SellPage = lazy(() => import("./pages/SellPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
+const MyAdsPage = lazy(() => import("./pages/MyAdsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const PasswordRecoveryPage = lazy(() => import("./pages/PasswordRecoveryPage"));
 import { loadFavorites, saveFavorites } from "./api/favorites";
 import { cityAt } from "./api/location";
 import { RADIUS_DEFAULT } from "./utils/location";
@@ -113,6 +115,7 @@ export default function App() {
   );
 
   const [productsList, setProductsList] = useState<Product[]>(defaultProducts);
+  const [categoriesList, setCategoriesList] = useState<Category[]>(defaultCategories);
   const [conversationsList, setConversationsList] =
     useState<Conversation[]>(initialConversations);
 
@@ -122,6 +125,9 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(() => session !== null);
   const [authError, setAuthError] = useState("");
   const [user, setUser] = useState<UserProfile>({ firstName: "", lastName: "", email: "" });
+  const [profileLoading, setProfileLoading] = useState(() => session !== null);
+  const [profileError, setProfileError] = useState("");
+  const [profileRetry, setProfileRetry] = useState(0);
   const [resetToken, setResetToken] = useState<string | null>(() => {
     if (window.location.pathname === "/reset-password") {
       return new URLSearchParams(window.location.search).get("token");
@@ -149,12 +155,17 @@ export default function App() {
   useEffect(() => {
     if (!session) {
       setAccount(null);
+      setUser({ firstName: "", lastName: "", email: "" });
+      setProfileLoading(false);
+      setProfileError("");
       setAuthLoading(false);
       return;
     }
     let active = true;
     setAuthLoading(true);
     setAuthError("");
+    setProfileLoading(true);
+    setProfileError("");
     rawApiClient.getCurrentAccount(session.token).then((current) => {
       if (!active) return;
       setAccount(current);
@@ -166,9 +177,17 @@ export default function App() {
         identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
       });
       setAuthLoading(false);
+      void rawApiClient.getUserProfile().then((profile) => {
+        if (active) setUser(profile);
+      }).catch(() => {
+        if (active) setProfileError("Unable to load your profile. The profile API may not be available yet.");
+      }).finally(() => {
+        if (active) setProfileLoading(false);
+      });
     }).catch((err: unknown) => {
       if (!active) return;
       setAccount(null);
+      setProfileLoading(false);
       setAuthLoading(false);
       if (err instanceof ApiError && err.status === 401) {
         const stored = getStoredSession();
@@ -198,7 +217,7 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [session]);
+  }, [session, profileRetry]);
 
   useEffect(() => {
     const handleUnauthorized = (event: Event) => {
@@ -226,11 +245,30 @@ export default function App() {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
-  // Fetch initial data from API / Local Storage cache
+  // Fetch initial listings from API / Local Storage cache
   useEffect(() => {
+    void api.getCategories().then(setCategoriesList).catch(() => setCategoriesList(defaultCategories));
     void api.getProducts().then(setProductsList).catch(() => setNotice("Unable to load listings."));
-    void api.getConversations().then(setConversationsList).catch(() => setNotice("Unable to load conversations."));
   }, []);
+
+  // Reload conversations for the active account whenever authentication state changes
+  useEffect(() => {
+    if (authLoading) return;
+    if (!loggedIn) {
+      setConversationsList(initialConversations);
+      return;
+    }
+    void api.getConversations().then(setConversationsList).catch(() => setNotice("Unable to load conversations."));
+  }, [account?.id, loggedIn, authLoading]);
+
+  // Poll active conversations in real time while the chat page is open
+  useEffect(() => {
+    if (page !== "chat" || !loggedIn) return;
+    const timer = window.setInterval(() => {
+      void api.getConversations().then(setConversationsList).catch(() => {});
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [page, loggedIn]);
 
   // Sync hash routing with browser history (back/forward support)
   useEffect(() => {
@@ -402,12 +440,12 @@ export default function App() {
     productId: number,
     status: "active" | "reserved" | "sold",
   ) => {
-    const product = productsList.find((p) => p.id === productId);
-    if (!product) return;
-    const saved = await api.updateProduct({ ...product, adStatus: status });
-    setProductsList((prev) =>
-      prev.map((p) => (p.id === productId ? saved : p)),
-    );
+    const saved = await api.updateProductStatus(productId, status);
+    if (saved) {
+      setProductsList((prev) =>
+        prev.map((p) => (p.id === productId ? saved : p)),
+      );
+    }
     setNotice(
       status === "sold"
         ? "Listing marked as sold."
@@ -450,20 +488,49 @@ export default function App() {
     await rawApiClient.createListingReport(listingId, reason);
   };
 
-  const handleAddBid = (
+  const handleAddBid = async (
     productId: number,
-    bid: { id: string; bidderName: string; amount: number; time: string },
+    bid: { id: string; bidderName: string; amount: number; time: string; maxAmount?: number },
   ) => {
-    setProductsList((prev) =>
-      prev.map((p) => {
-        if (p.id !== productId) return p;
-        const currentBids = p.bids || [];
-        return {
-          ...p,
-          bids: [bid, ...currentBids],
-        };
-      }),
-    );
+    if (!loggedIn) {
+      setPage("login");
+      return;
+    }
+    try {
+      const saved = await api.addBid(productId, bid.amount, bid.bidderName, bid.maxAmount);
+      if (saved?.autoBidTriggered) {
+        const refreshed = await api.getProductById(productId);
+        if (refreshed) {
+          setProductsList((prev) => prev.map((p) => (p.id === productId ? refreshed : p)));
+        }
+        setNotice(
+          `Auto-bid adjusted the leading bid to €${saved.leadingBidAmount ?? saved.amount}.`,
+        );
+        return;
+      }
+      const savedBid = saved
+        ? {
+            id: saved.id,
+            bidderName: saved.bidderName,
+            amount: saved.amount,
+            time: saved.time,
+            status: saved.status as "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted" | undefined,
+            outbidNotificationSent: saved.outbidNotificationSent,
+          }
+        : bid;
+      setProductsList((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId) return p;
+          const nextBids = [savedBid, ...(p.bids || [])].sort((a, b) => b.amount - a.amount);
+          return { ...p, bids: nextBids };
+        }),
+      );
+      if (saved?.outbidNotificationSent) {
+        setNotice("Bid placed! The previous highest bidder has been notified by email.");
+      }
+    } catch {
+      setNotice("Unable to place bid right now.");
+    }
   };
 
   const handleStartChat = async (product: Product, initialMsg?: string) => {
@@ -474,7 +541,9 @@ export default function App() {
     try {
       const conversation = await api.startOrGetConversation(product);
       if (initialMsg) {
-        await api.sendMessage(conversation.id, initialMsg, "me");
+        const match = initialMsg.match(/I offer €\s*(\d+(?:[.,]\d{1,2})?)/i);
+        const offerAmount = match ? Number(match[1].replace(",", ".")) : undefined;
+        await api.sendMessage(conversation.id, initialMsg, "me", offerAmount);
       }
       const allConvs = await api.getConversations();
       setConversationsList(allConvs);
@@ -487,11 +556,39 @@ export default function App() {
 
   const handleSendMessage = async (convId: string, text: string) => {
     try {
-      await api.sendMessage(convId, text, "me");
+      const match = text.match(/I offer €\s*(\d+(?:[.,]\d{1,2})?)/i);
+      const offerAmount = match ? Number(match[1].replace(",", ".")) : undefined;
+      await api.sendMessage(convId, text, "me", offerAmount);
       const updated = await api.getConversations();
       setConversationsList(updated);
     } catch {
       setNotice("Unable to send the message.");
+    }
+  };
+
+  const handleAcceptOffer = async (convId: string, amount?: number) => {
+    try {
+      const updated = await api.updateOfferStatus(convId, "accepted", amount);
+      const allConvs = await api.getConversations();
+      setConversationsList(allConvs);
+      const refreshedProducts = await api.getProducts();
+      setProductsList(refreshedProducts);
+      if (updated?.acceptedPrice != null) {
+        setNotice(`Offer of €${updated.acceptedPrice} accepted and locked in the database.`);
+      }
+    } catch {
+      setNotice("Unable to accept offer right now.");
+    }
+  };
+
+  const handleRejectOffer = async (convId: string, amount?: number) => {
+    try {
+      await api.updateOfferStatus(convId, "rejected", amount);
+      const allConvs = await api.getConversations();
+      setConversationsList(allConvs);
+      setNotice("Offer declined.");
+    } catch {
+      setNotice("Unable to decline offer right now.");
     }
   };
 
@@ -521,22 +618,6 @@ export default function App() {
     setNotice("You have been logged out.");
   };
 
-  const handleDeleteAccount = async (reason?: string) => {
-    await rawApiClient.deleteCurrentAccount(reason);
-    clearSession();
-    window.localStorage.removeItem("bidzaar-user");
-    window.localStorage.removeItem("bidzaar-recent-searches");
-    window.localStorage.removeItem("bidzaar-saved-searches");
-    window.localStorage.removeItem("bidzaar-conversations-cache");
-    setSession(null);
-    setAccount(null);
-    setUser({ firstName: "", lastName: "", email: "" });
-    setFavorites(new Set());
-    setAuthError("");
-    setPage("home");
-    setNotice("Your account has been deleted.");
-  };
-
   const handleLogin = async (email: string, password: string) => {
     const nextSession = await rawApiClient.login(email, password);
     const current = await rawApiClient.getCurrentAccount(nextSession.token);
@@ -548,10 +629,23 @@ export default function App() {
       identityVerificationStatus: current.identityVerificationStatus,
       identityDocumentUploadEnabled: current.identityDocumentUploadEnabled,
     });
+    setProfileLoading(true);
+    setProfileError("");
     setAccount(current);
     setAuthError("");
     setSession(nextSession);
     setPage("account");
+  };
+
+  const handleSaveProfile = async (profile: UserProfile) => {
+    if (!session || getStoredSession()?.token !== session.token) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+    const updated = await rawApiClient.updateUserProfile(profile);
+    if (getStoredSession()?.token !== session.token) {
+      throw new Error("Your session changed. Please reload your profile.");
+    }
+    setUser(updated);
   };
 
   const content = useMemo(() => {
@@ -575,6 +669,7 @@ export default function App() {
           initialQuery={searchQuery}
           initialCategory={selectedCategory}
           products={productsList}
+          categories={categoriesList}
           onSelectProduct={handleSelectProduct}
         />
       );
@@ -604,6 +699,8 @@ export default function App() {
           onSelectConversation={setActiveConversationId}
           onSendMessage={handleSendMessage}
           onSelectProduct={handleSelectProduct}
+          onAcceptOffer={handleAcceptOffer}
+          onRejectOffer={handleRejectOffer}
         />
       );
     if (page === "sell")
@@ -612,6 +709,7 @@ export default function App() {
           setPage={setPage}
           location={location}
           user={user}
+          categories={categoriesList}
           onCreateProduct={handleCreateProduct}
           onSelectProduct={handleSelectProduct}
           draftId={draftToResume}
@@ -624,6 +722,7 @@ export default function App() {
         <MyAdsPage
           setPage={setPage}
           products={productsList}
+          accountId={account?.id}
           onSelectProduct={handleSelectProduct}
           onDeleteProduct={handleDeleteProduct}
           onUpdateProduct={handleUpdateProduct}
@@ -639,13 +738,13 @@ export default function App() {
         <SettingsPage
           setPage={setPage}
           user={user}
-          onUserChange={setUser}
-          location={location}
-          onLocationChange={setLocation}
+          onSaveProfile={handleSaveProfile}
+          profileLoading={profileLoading}
+          profileError={profileError}
+          onRetryProfile={() => setProfileRetry((value) => value + 1)}
           dark={dark}
           setDark={setDark}
           onLogout={handleLogout}
-          onDeleteAccount={handleDeleteAccount}
           onManageCookiePreferences={() => setShowConsent(true)}
         />
       );
@@ -680,7 +779,7 @@ export default function App() {
           toggle={toggle}
           user={user}
           account={account}
-          location={location}
+          profileError={profileError}
           products={productsList}
           onSelectProduct={handleSelectProduct}
         />
@@ -691,6 +790,7 @@ export default function App() {
         favorites={favorites}
         toggle={toggle}
         products={productsList}
+        categories={categoriesList}
         onSelectProduct={handleSelectProduct}
         onSearch={handleHeaderSearch}
       />
@@ -704,8 +804,11 @@ export default function App() {
     authLoading,
     authError,
     account,
+    profileLoading,
+    profileError,
     resetToken,
     productsList,
+    categoriesList,
     conversationsList,
     selectedProductId,
     searchQuery,
@@ -738,7 +841,18 @@ export default function App() {
           onLogout={handleLogout}
         />
       )}
-      {content}
+      <Suspense
+        fallback={
+          <div className="shell page-loading" style={{ padding: "40px 0", minHeight: "50vh" }}>
+            <div
+              className="skeleton-image skeleton-shimmer"
+              style={{ maxWidth: "800px", margin: "0 auto", height: "180px", borderRadius: "16px" }}
+            />
+          </div>
+        }
+      >
+        {content}
+      </Suspense>
       {page === "home" && <Footer />}
       {page !== "sell" && (
         <MobileNav page={page} setPage={setPage} loggedIn={loggedIn} user={user} />

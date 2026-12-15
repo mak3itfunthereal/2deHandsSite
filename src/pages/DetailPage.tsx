@@ -26,6 +26,12 @@ function checkoutErrorMessage(error: unknown) {
   if (error.status === 409) return "This listing has already been sold.";
   return "We couldn't place the order. Please try again.";
 }
+import type { Page, Product, SellerProfile } from "../types";
+import { rawApiClient } from "../api";
+import { products as defaultProducts } from "../utils/marketplace";
+import { Icon, ProductGrid, RowTitle } from "../components/ui";
+import { FALLBACK_IMAGE } from "../components/ProductCard";
+import { getThumbnailUrl } from "../api/images";
 
 export default function DetailPage({
   setPage,
@@ -70,6 +76,7 @@ export default function DetailPage({
     product?.priceAmount ? String(Math.round(product.priceAmount * 0.9)) : "100",
   );
   const [offerMessage, setOfferMessage] = useState("");
+  const [maxAutoBid, setMaxAutoBid] = useState("");
   const [toast, setToast] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [reportOpen, setReportOpen] = useState(false);
@@ -77,6 +84,23 @@ export default function DetailPage({
   const [reportError, setReportError] = useState("");
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [sellerResult, setSellerResult] = useState<{ id: number; profile?: SellerProfile; error?: string } | null>(null);
+
+  useEffect(() => {
+    const id = product?.sellerId;
+    if (id == null) return;
+    let active = true;
+    setSellerResult(null);
+    rawApiClient.getSellerProfile(id).then((profile) => {
+      if (active) setSellerResult({ id, profile });
+    }).catch(() => {
+      if (active) setSellerResult({ id, error: "Unable to load seller details." });
+    });
+    return () => { active = false; };
+  }, [product?.sellerId]);
+
+  const seller = sellerResult?.id === product?.sellerId ? sellerResult?.profile : undefined;
+  const sellerError = sellerResult?.id === product?.sellerId ? sellerResult?.error : undefined;
 
   // Checkout states
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -94,12 +118,25 @@ export default function DetailPage({
 
   const highestBid = useMemo(() => {
     if (!product?.bids || product.bids.length === 0) return 0;
-    return Math.max(...product.bids.map((b) => b.amount));
+    const validBids = product.bids.filter(
+      (b) => b.status !== "rejected" && b.status !== "declined" && b.status !== "retracted",
+    );
+    if (validBids.length === 0) return 0;
+    return Math.max(...validBids.map((b) => b.amount));
   }, [product?.bids]);
 
   const sellerName = product?.sellerName || "Seller 1";
   const sellerReviews = useSellerReviews(product?.sellerId);
   const reviewSummary = getReviewSummary(sellerReviews.reviews);
+  const acceptedBidAmount = useMemo(() => {
+    const accepted = product?.bids?.find((b) => b.status === "accepted");
+    return accepted?.amount;
+  }, [product?.bids]);
+
+  const itemPrice = acceptedBidAmount || product?.priceAmount || 100;
+  const shippingCost = deliveryMethod === "shipping" ? 4.95 : 0;
+  const buyerProtectionCost = 0.99;
+  const totalAmount = (itemPrice + shippingCost + buyerProtectionCost).toFixed(2);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -165,23 +202,27 @@ export default function DetailPage({
     }
   };
 
-  const handleSendOffer = () => {
+  const handleSendOffer = async () => {
     if (!product) return;
     const bidVal = Number(offerAmount) || 0;
+    const maxVal = Number(maxAutoBid);
     const msg = `I offer €${offerAmount}.${offerMessage ? ` ${offerMessage}` : ""}`;
+    setOffer(false);
+    setMaxAutoBid("");
     if (onAddBid && bidVal > 0) {
-      onAddBid(product.id, {
+      await onAddBid(product.id, {
         id: `bid-${Date.now()}`,
         bidderName: "You",
         amount: bidVal,
         time: "Just now",
+        ...(Number.isFinite(maxVal) && maxVal > bidVal ? { maxAmount: maxVal } : {}),
       });
     }
     if (onStartChat) {
       onStartChat(product, msg);
+    } else {
+      setPage("chat");
     }
-    setOffer(false);
-    setPage("chat");
   };
 
   const handleCheckoutConfirm = async () => {
@@ -254,6 +295,10 @@ export default function DetailPage({
             <img
               src={currentImage}
               alt={product.title}
+              width={640}
+              height={480}
+              decoding="async"
+              fetchPriority="high"
               onError={(e) => {
                 e.currentTarget.src = FALLBACK_IMAGE;
               }}
@@ -272,8 +317,12 @@ export default function DetailPage({
                   type="button"
                 >
                   <img
-                    src={imgSrc}
+                    src={product.thumbnails?.[i] || getThumbnailUrl(imgSrc)}
                     alt=""
+                    width={80}
+                    height={60}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_IMAGE;
                     }}
@@ -288,6 +337,11 @@ export default function DetailPage({
           <div className="detail-labels">
             {product.top && <span className="top-tag">Featured listing</span>}
             <span className="condition">{product.state}</span>
+            {product.auctionEndAt && product.adStatus !== "sold" && (
+              <span className="condition">
+                Ends {new Date(product.auctionEndAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </span>
+            )}
           </div>
           <h1>{product.title}</h1>
           <p className="detail-location">
@@ -431,7 +485,7 @@ export default function DetailPage({
               <b>{product.state}</b>
             </p>
             <p>
-              <span>Location</span>
+              <span>{seller?.city ? "Location" : "Listing location"}</span>
               <b>{product.city}</b>
             </p>
             <p>
@@ -454,7 +508,7 @@ export default function DetailPage({
 
         <div className="seller-card">
           <div className="seller-top">
-            <span className="seller-avatar">{product.sellerInitials || "V1"}</span>
+            <span className="seller-avatar">{seller?.name.slice(0, 2).toUpperCase() || product.sellerInitials || "?"}</span>
             <div>
               <h3>{product.sellerName || "Seller 1"}</h3>
               <p>
@@ -463,27 +517,28 @@ export default function DetailPage({
                 </span>{" "}
                 {reviewSummary.average.toFixed(1)} · {reviewSummary.count} reviews
               </p>
+              <h3>{seller?.name || product.sellerName || "Seller"}</h3>
+              {seller && <p>{seller.rating === null ? "No rating yet" : `${seller.rating.toFixed(1)} / 5`} · {seller.reviewCount} reviews</p>}
             </div>
-            {product.sellerVerified !== false && (
+            {(seller ? seller.isVerified : product.sellerVerified === true) && (
               <span className="verified">
                 <Icon name="check" size={13} />
                 Verified
               </span>
             )}
           </div>
+          {product.sellerId != null && sellerResult?.id !== product.sellerId && <p role="status">Loading seller details...</p>}
+          {sellerError && <p role="alert">{sellerError}</p>}
+          {seller?.bio && <p>{seller.bio}</p>}
           <ul>
-            <li>
-              <span>Response time</span>
-              <b>Within 1 hour</b>
-            </li>
-            <li>
+            {seller && <li>
               <span>Member since</span>
-              <b>2024</b>
-            </li>
-            <li>
+              <b>{new Date(seller.joinedAt).getFullYear()}</b>
+            </li>}
+            {(seller?.city || product.city) && <li>
               <span>Location</span>
-              <b>{product.city}</b>
-            </li>
+              <b>{seller?.city || product.city}</b>
+            </li>}
           </ul>
           <button className="secondary" onClick={handleStartChat}>
             Send a message
@@ -544,6 +599,18 @@ export default function DetailPage({
                 ));
               })()}
             </div>
+            <label>
+              Max auto-bid limit (optional)
+              <div className="offer-input">
+                <span>€</span>
+                <input
+                  value={maxAutoBid}
+                  onChange={(e) => setMaxAutoBid(e.target.value)}
+                  placeholder="Auto-raise up to..."
+                  type="number"
+                />
+              </div>
+            </label>
             <label>
               Message (optional)
               <textarea
@@ -686,7 +753,7 @@ export default function DetailPage({
 
                 <div className="checkout-product-preview">
                   <img
-                    src={product.image}
+                    src={product.thumbnail || product.image}
                     alt={product.title}
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_IMAGE;

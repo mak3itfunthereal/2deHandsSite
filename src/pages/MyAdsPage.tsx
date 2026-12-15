@@ -27,6 +27,7 @@ function formatDate(iso: string): string {
 export default function MyAdsPage({
   setPage,
   products = defaultProducts,
+  accountId,
   onSelectProduct,
   onDeleteProduct,
   onUpdateProduct,
@@ -35,6 +36,7 @@ export default function MyAdsPage({
 }: {
   setPage: (p: Page) => void;
   products?: Product[];
+  accountId?: number | null;
   onSelectProduct?: (productId: number) => void;
   onDeleteProduct?: (productId: number) => void;
   onUpdateProduct?: (product: Product) => Promise<void> | void;
@@ -46,8 +48,11 @@ export default function MyAdsPage({
   const [boostingProduct, setBoostingProduct] = useState<Product | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(getDrafts);
 
-  // Demo: products 1 and 3 count as "mine" until we have real accounts
-  const myProducts = products.filter((p) => p.isUserAd || p.id === 1 || p.id === 3);
+  const myProducts = products.filter((p) =>
+    accountId != null
+      ? p.sellerId === accountId || p.isUserAd
+      : p.isUserAd || p.id === 1 || p.id === 3,
+  );
   const activeProducts = myProducts.filter((p) => p.adStatus !== "sold");
   const soldProducts = myProducts.filter((p) => p.adStatus === "sold");
   const visibleProducts = tab === "active" ? activeProducts : tab === "sold" ? soldProducts : [];
@@ -138,7 +143,7 @@ export default function MyAdsPage({
             return (
               <article className="manage-listing" key={product.id}>
                 <img
-                  src={product.image}
+                  src={product.thumbnail || product.image}
                   alt={product.title}
                   onError={(e) => {
                     e.currentTarget.src = GRAY_IMAGE;

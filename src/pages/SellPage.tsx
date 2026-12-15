@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { LocationPreference, Page, Product, UserProfile } from "../types";
-import { categories, IMG, userInitials } from "../utils/marketplace";
+import type { Category, LocationPreference, Page, Product, UserProfile } from "../types";
+import { categories as defaultCategories, IMG, userInitials } from "../utils/marketplace";
 import { Icon, Logo, ProductCard } from "../components/ui";
 import { PhotoStep } from "./sell/PhotoStep";
 import { deleteDraft, getDraft, saveDraft } from "../api/drafts";
+import { getThumbnailUrl } from "../api/images";
 import {
   DESCRIPTION_MAX,
   emptySellForm,
@@ -56,6 +57,7 @@ export default function SellPage({
   setPage,
   location,
   user,
+  categories = defaultCategories,
   onCreateProduct,
   onSelectProduct,
   draftId = null,
@@ -64,6 +66,7 @@ export default function SellPage({
   setPage: (p: Page) => void;
   location?: LocationPreference;
   user?: UserProfile;
+  categories?: Category[];
   onCreateProduct?: (product: Omit<Product, "id">) => Promise<Product>;
   onSelectProduct?: (productId: number) => void;
   /** When set, the form starts with this saved draft */
@@ -149,7 +152,9 @@ export default function SellPage({
       state: form.condition,
       category: form.category,
       image: form.photos[0],
+      thumbnail: getThumbnailUrl(form.photos[0]),
       images: form.photos,
+      thumbnails: form.photos.map(getThumbnailUrl),
       description: form.description.trim(),
       lat: location?.lat ?? 52.0907,
       lon: location?.lon ?? 5.1214,
@@ -198,7 +203,7 @@ export default function SellPage({
         <p>Your {createdProduct.title} is now visible to buyers.</p>
 
         <div className="success-card">
-          <img src={createdProduct.image} alt={createdProduct.title} />
+          <img src={createdProduct.thumbnail || createdProduct.image} alt={createdProduct.title} />
           <div>
             <b>{createdProduct.title}</b>
             <span>{createdProduct.price}</span>
@@ -477,7 +482,7 @@ export default function SellPage({
               </div>
               <div className="review-photos">
                 {form.photos.map((src, i) => (
-                  <img key={i} src={src} alt={i === 0 ? "Main photo" : `Photo ${i + 1}`} />
+                  <img key={i} src={getThumbnailUrl(src)} alt={i === 0 ? "Main photo" : `Photo ${i + 1}`} />
                 ))}
               </div>
             </section>

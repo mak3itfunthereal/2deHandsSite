@@ -39,6 +39,8 @@ export type UserProfile = {
   lastName: string;
   email: string;
   phone?: string;
+  city?: string;
+  bio?: string;
   avatar?: string;
   identityVerificationStatus?: IdentityVerificationStatus;
   identityDocumentUploadEnabled?: boolean;
@@ -81,6 +83,16 @@ export type MarketplaceOrder = {
   status: "pending";
 };
 
+export type SellerProfile = {
+  name: string;
+  isVerified: boolean;
+  joinedAt: string;
+  city: string;
+  bio: string;
+  rating: number | null;
+  reviewCount: number;
+};
+
 export type ConsentPreferences = {
   personalization: boolean;
   location: boolean;
@@ -94,6 +106,14 @@ export type LocationPreference = {
   lon: number;
 };
 
+export type Category = {
+  id: number;
+  parentId: number | null;
+  name: string;
+  slug: string;
+  image?: string;
+};
+
 export type Product = {
   id: number;
   sellerId?: number;
@@ -105,20 +125,25 @@ export type Product = {
   state: string;
   category: string;
   image: string;
+  thumbnail?: string;
   images?: string[];
+  thumbnails?: string[];
   description?: string;
   top?: boolean;
+  isBoosted?: boolean;
   /** End date (ISO) of a bought Top boost */
   topUntil?: string;
   lat: number;
   lon: number;
   sellerName?: string;
+  sellerId?: number;
   sellerInitials?: string;
   sellerVerified?: boolean;
   createdAt?: string;
   isUserAd?: boolean;
   calculatedDistance?: number;
   adStatus?: "active" | "reserved" | "sold";
+  auctionEndAt?: string | null;
   allowsShipping?: boolean;
   allowsPickup?: boolean;
   allowsOffers?: boolean;
@@ -132,7 +157,11 @@ export type Product = {
     bidderName: string;
     amount: number;
     time: string;
-    status?: "pending" | "accepted" | "declined";
+    status?: "active" | "pending" | "accepted" | "rejected" | "declined" | "retracted";
+    outbidNotificationSent?: boolean;
+    autoBidTriggered?: boolean;
+    leadingBidAmount?: number;
+    maxAmount?: number;
   }>;
 };
 
@@ -141,6 +170,7 @@ export type ChatMessage = {
   sender: "me" | "them";
   text: string;
   time: string;
+  offerAmount?: number;
 };
 
 export type Conversation = {
@@ -154,5 +184,8 @@ export type Conversation = {
   msg: string;
   time: string;
   unread?: number;
+  isSeller?: boolean;
+  acceptedPrice?: number | null;
+  offerStatus?: "none" | "pending" | "accepted" | "rejected";
   messages: ChatMessage[];
 };

@@ -26,9 +26,10 @@ function getIdentityUploadErrorMessage(error: unknown): string {
 export default function SettingsPage({
   setPage,
   user,
-  onUserChange,
-  location,
-  onLocationChange,
+  onSaveProfile,
+  profileLoading,
+  profileError,
+  onRetryProfile,
   dark,
   setDark,
   onLogout,
@@ -37,9 +38,10 @@ export default function SettingsPage({
 }: {
   setPage: (p: Page) => void;
   user: UserProfile;
-  onUserChange: (user: UserProfile) => void;
-  location?: LocationPreference;
-  onLocationChange?: (location: LocationPreference) => void;
+  onSaveProfile: (user: UserProfile) => Promise<void>;
+  profileLoading: boolean;
+  profileError: string;
+  onRetryProfile: () => void;
   dark?: boolean;
   setDark?: (v: boolean) => void;
   onLogout?: () => void;
@@ -59,6 +61,8 @@ export default function SettingsPage({
   const identityFileInput = useRef<HTMLInputElement>(null);
   const [cityDraft, setCityDraft] = useState(location?.city || "City 1");
   const [bioDraft, setBioDraft] = useState("Active member of the platform.");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   // Notifications
   const [push, setPush] = useState(true);
@@ -94,12 +98,6 @@ export default function SettingsPage({
     setProfileDraft(user);
     setAccountHolder(`${user.firstName} ${user.lastName}`.trim());
   }, [user]);
-
-  useEffect(() => {
-    if (location?.city) {
-      setCityDraft(location.city);
-    }
-  }, [location?.city]);
 
   const sections: Array<"Profile" | "Notifications" | "Privacy & security" | "Payments" | "Display & region"> = [
     "Profile",
@@ -193,13 +191,30 @@ export default function SettingsPage({
     }
   };
 
-  const save = () => {
-    onUserChange(profileDraft);
-    if (location && onLocationChange && cityDraft !== location.city) {
-      onLocationChange({ ...location, city: cityDraft });
+  const saveProfile = async () => {
+    if (savingProfile || profileLoading || profileError) return;
+    if (!profileDraft.firstName.trim()) {
+      setSaveError("Please enter your first name.");
+      return;
     }
-    setSaved(true);
-    window.setTimeout(() => setSaved(false), 2400);
+    setSavingProfile(true);
+    setSaved(false);
+    setSaveError("");
+    try {
+      await onSaveProfile({
+        firstName: profileDraft.firstName.trim(),
+        lastName: profileDraft.lastName.trim(),
+        email: profileDraft.email.trim(),
+        phone: (profileDraft.phone || "").trim(),
+        city: (profileDraft.city || "").trim(),
+        bio: (profileDraft.bio || "").trim(),
+      });
+      setSaved(true);
+    } catch (error) {
+      setSaveError(error instanceof Error ? `Unable to save profile: ${error.message}` : "Unable to save profile.");
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   return (
@@ -221,7 +236,7 @@ export default function SettingsPage({
           {sections.map((item) => (
             <button
               className={section === item ? "active" : ""}
-              onClick={() => setSection(item)}
+              onClick={() => { setSection(item); setSaved(false); setSaveError(""); }}
               key={item}
               type="button"
             >
@@ -248,7 +263,7 @@ export default function SettingsPage({
             <h2>{section}</h2>
             <p>
               {section === "Profile" &&
-                "Manage your public profile, contact details, and profile photo."}
+                "Manage your public profile and contact details."}
               {section === "Notifications" &&
                 "Choose how and when you receive updates about your listings and chats."}
               {section === "Privacy & security" &&
@@ -262,33 +277,13 @@ export default function SettingsPage({
 
           {/* TAB: PROFILE */}
           {section === "Profile" && (
-            <div className="settings-form">
-              <p>Profile edits here are a local preview and are not saved to your account.</p>
+            <form id="profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
+              {profileLoading && <p role="status">Loading your profile...</p>}
+              {profileError && <p role="alert">{profileError} <button type="button" onClick={onRetryProfile}>Retry</button></p>}
+              <fieldset className="settings-form profile-fields" disabled={profileLoading || !!profileError || savingProfile}
+                onChange={() => { setSaved(false); setSaveError(""); }}>
               <div className="avatar-setting">
-                {profileDraft.avatar ? (
-                  <img
-                    src={profileDraft.avatar}
-                    alt={userInitials(profileDraft)}
-                    className="avatar-preview-img"
-                  />
-                ) : (
-                  <span className="profile-avatar-large">{userInitials(profileDraft)}</span>
-                )}
-                <div className="avatar-actions">
-                  <button className="secondary" type="button" onClick={handleAvatarUpload}>
-                    <Icon name="camera" size={16} /> Upload photo
-                  </button>
-                  {profileDraft.avatar && (
-                    <button
-                      className="secondary"
-                      type="button"
-                      onClick={handleRemoveAvatar}
-                      style={{ color: "#dc2626" }}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
+                <span className="profile-avatar-large">{userInitials(profileDraft)}</span>
               </div>
 
               <div className="form-grid">
@@ -300,6 +295,7 @@ export default function SettingsPage({
                       setProfileDraft({ ...profileDraft, firstName: event.target.value })
                     }
                     placeholder="First name"
+                    required
                   />
                 </label>
                 <label>
@@ -323,6 +319,7 @@ export default function SettingsPage({
                   }
                   type="email"
                   placeholder="name@example.com"
+                  required
                 />
               </label>
 
@@ -340,9 +337,9 @@ export default function SettingsPage({
                 <label>
                   City / Region
                   <input
-                    value={cityDraft}
-                    onChange={(event) => setCityDraft(event.target.value)}
-                    placeholder="City 1"
+                    value={profileDraft.city || ""}
+                    onChange={(event) => setProfileDraft({ ...profileDraft, city: event.target.value })}
+                    placeholder="City or region"
                   />
                 </label>
               </div>
@@ -351,8 +348,8 @@ export default function SettingsPage({
                 Bio / About you
                 <textarea
                   rows={4}
-                  value={bioDraft}
-                  onChange={(e) => setBioDraft(e.target.value)}
+                  value={profileDraft.bio || ""}
+                  onChange={(event) => setProfileDraft({ ...profileDraft, bio: event.target.value })}
                   placeholder="Tell us about yourself, your reliability, or what you're looking for..."
                 />
               </label>
@@ -431,6 +428,8 @@ export default function SettingsPage({
                 )}
               </section>
             </div>
+              </fieldset>
+            </form>
           )}
 
           {/* TAB: NOTIFICATIONS */}
@@ -553,35 +552,37 @@ export default function SettingsPage({
                 </div>
               </div>
 
-              <h3 className="settings-section-title">Close account</h3>
-              <div className="account-close-card">
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "16px",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <b style={{ fontSize: "14px", display: "block" }}>Close account</b>
-                    <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "13px" }}>
-                      Permanently delete your account and personal data.
-                    </p>
-                  </div>
-                  {onDeleteAccount && (
-                    <button
-                      className="secondary"
-                      type="button"
-                      onClick={() => setShowDeleteModal(true)}
-                      style={{ color: "#dc2626", borderColor: "var(--line)" }}
+              {onDeleteAccount && (
+                <>
+                  <h3 className="settings-section-title">Close account</h3>
+                  <div className="account-close-card">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "16px",
+                        flexWrap: "wrap",
+                      }}
                     >
-                      Close account...
-                    </button>
-                  )}
-                </div>
-              </div>
+                      <div>
+                        <b style={{ fontSize: "14px", display: "block" }}>Close account</b>
+                        <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "13px" }}>
+                          Permanently delete your account and personal data.
+                        </p>
+                      </div>
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={() => setShowDeleteModal(true)}
+                        style={{ color: "#dc2626", borderColor: "var(--line)" }}
+                      >
+                        Close account...
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -764,14 +765,19 @@ export default function SettingsPage({
 
           {/* SAVE BAR */}
           <div className="settings-save">
+            {section === "Profile" && saveError && <span role="alert">{saveError}</span>}
             {saved && (
               <span>
-                <Icon name="check" size={17} /> Local changes applied; account details are not saved to the server.
+                <Icon name="check" size={17} /> {section === "Profile" ? "Profile saved." : "Local preview updated; these settings are not saved to the server."}
               </span>
             )}
-            <button className="primary" onClick={save} type="button">
-              Save changes
-            </button>
+            {section === "Profile" ? (
+              <button className="primary" type="submit" form="profile-form" disabled={profileLoading || !!profileError || savingProfile}>
+                {savingProfile ? "Saving..." : "Save changes"}
+              </button>
+            ) : (
+              <button className="primary" onClick={() => setSaved(true)} type="button">Save changes</button>
+            )}
           </div>
         </section>
       </div>
